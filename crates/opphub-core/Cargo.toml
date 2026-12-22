@@ -1,0 +1,27 @@
+[package]
+name = "opphub-core"
+description = "Domain model, dates, estate.data envelope, and the opportunity store for opphub"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+
+[dependencies]
+atomic-write-kit.workspace = true
+civil-date.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+typedids.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

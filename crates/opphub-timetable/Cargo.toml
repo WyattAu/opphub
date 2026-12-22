@@ -1,0 +1,21 @@
+[package]
+name = "opphub-timetable"
+description = "Deadline calendar: week buckets, conflict detection, and RFC 5545 ICS export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+civil-date.workspace = true
+opphub-core.workspace = true
+text-kit.workspace = true
+
+[dev-dependencies]
+typedids.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

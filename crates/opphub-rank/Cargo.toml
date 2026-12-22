@@ -1,0 +1,27 @@
+[package]
+name = "opphub-rank"
+description = "Deterministic, explainable weighted scoring of opportunities against a user profile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+civil-date.workspace = true
+opphub-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+proptest.workspace = true
+typedids.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "score_bench"
+harness = false

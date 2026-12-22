@@ -1,0 +1,15 @@
+/target
+/mutants-out
+Cargo.lock.bak
+.direnv/
+/result
+result
+.env
+*.local
+
+# perf gate scratch artifacts (bench/baseline.tsv is tracked on purpose)
+bench/current.tsv
+bench/*-bench.json
+bench/go-bench.txt
+# machine-local absolute target-dir pattern must never be committed — see fleet rule (accessctl incident 2026-11-16)
+/.cargo/config.toml

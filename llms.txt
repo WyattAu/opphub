@@ -1,0 +1,29 @@
+# opphub
+
+> opphub: opportunities aggregator — scrape, rank, and schedule jobs,
+> internships, spring weeks, apprenticeships, degree apprenticeships,
+> degrees, and hackathons from public sources.
+
+Part of the WyattAu estate: built on the estate kits (fetch-kit,
+civil-date, text-kit, atomic-write-kit, typedids), gated by the shared
+tier-b rust-kit CI workflow, persisting state in the estate data envelope.
+
+## Docs
+
+- [README](https://github.com/WyattAu/opphub/blob/main/README.md): quick start, config shapes, make targets
+- [ARCHITECTURE](https://github.com/WyattAu/opphub/blob/main/ARCHITECTURE.md): why the repo is shaped this way
+- [DESIGN](https://github.com/WyattAu/opphub/blob/main/docs/DESIGN.md): domain model, scoring spec, timetable/ICS contract
+- [REQUIREMENTS](https://github.com/WyattAu/opphub/blob/main/REQUIREMENTS.md): REQ-tagged, testable requirements + traceability
+- [THREAT-MODEL](https://github.com/WyattAu/opphub/blob/main/THREAT-MODEL.md): untrusted-input posture (T6/T7)
+- [ADRs](https://github.com/WyattAu/opphub/tree/main/docs/adr): decisions, append-only
+- [CONTRIBUTING](https://github.com/WyattAu/opphub/blob/main/CONTRIBUTING.md): workflow rules
+- [AGENTS.md](https://github.com/WyattAu/opphub/blob/main/AGENTS.md): instructions for AI agents
+- [engineering-standards](https://github.com/WyattAu/engineering-standards): the estate gate matrix
+
+## Crates
+
+- `opphub-core`: domain model, total date parsing, estate.data envelope, store
+- `opphub-scrape`: transport seam + config-driven JSON/HTML adapters
+- `opphub-rank`: deterministic, explainable weighted scoring
+- `opphub-timetable`: Monday-anchored week buckets, conflicts, RFC 5545 ICS
+- `opphub-cli`: the `opphub` binary (scrape | rank | timetable | export-ics | show)

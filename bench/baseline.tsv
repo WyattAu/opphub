@@ -1,0 +1,2 @@
+# Committed performance baseline. Regenerate deliberately with `make bench-update`; never hand-edited.
+rank/1000	4616383.548	ns	gate	2706360.251

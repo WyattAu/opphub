@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug opphub-cli",
+      "cargo": { "args": ["build", "--package=opphub-cli", "--bin=opphub-cli"] },
+      "args": ["hello-world"]
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug opphub-timetable",
+      "cargo": { "args": ["build", "--package=opphub-timetable", "--bin=opphub-timetable"] }
+    }
+  ]
+}

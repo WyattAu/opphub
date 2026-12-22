@@ -1,0 +1,29 @@
+[package]
+name = "opphub-scrape"
+description = "Source adapters: config-driven JSON-API and HTML scrapers behind a transport seam"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+opphub-core.workspace = true
+async-trait.workspace = true
+fetch-kit.workspace = true
+scraper.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+text-kit.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+typedids.workspace = true
+uuid.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

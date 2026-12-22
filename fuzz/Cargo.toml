@@ -1,0 +1,26 @@
+[package]
+name = "opphub-fuzz"
+description = "cargo-fuzz harnesses for untrusted-input parsers (estate gate: fuzz on every parser)"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+
+[dependencies.opphub-core]
+path = "../crates/opphub-core"
+
+[dependencies.opphub-scrape]
+path = "../crates/opphub-scrape"
+
+[[bin]]
+name = "parse_inputs"
+path = "fuzz_targets/parse_inputs.rs"
+test = false
+doc = false
+bench = false

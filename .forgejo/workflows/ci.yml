@@ -1,0 +1,28 @@
+# Forgejo adapter (invariant 12): thin mirror of the GitHub CI — same
+# scripts, same gates; self-hosted mirroring stays cheap because
+# scripts are canonical.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    # The shared reusable workflow lives on the GitHub mirror; Forgejo
+    # pulls it from there (same ref the GitHub side pins).
+    uses: https://github.com/WyattAu/engineering-standards/.github/workflows/rust-kit.yml@kit-v1
+    with:
+      tier: b
+      all-features: true
+      loom: false
+      miri: false
+      coverage-ignore-regex: xtask/src|opphub-cli/src/main.rs

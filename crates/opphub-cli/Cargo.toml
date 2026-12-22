@@ -1,0 +1,35 @@
+[package]
+name = "opphub-cli"
+description = "opphub command line: scrape, rank, timetable, export-ics, show"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "opphub"
+path = "src/main.rs"
+
+[dependencies]
+opphub-core.workspace = true
+opphub-rank.workspace = true
+opphub-scrape.workspace = true
+opphub-timetable.workspace = true
+atomic-write-kit.workspace = true
+clap.workspace = true
+civil-date.workspace = true
+fetch-kit.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
