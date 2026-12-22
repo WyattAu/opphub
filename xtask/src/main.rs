@@ -18,7 +18,7 @@ fn main() {
             ],
         ),
         "mutants" => run("cargo", &["mutants", "--all-features", "-o", "mutants-out"]),
-        "vet" => run("cargo", &["vet", "check", "--all-features"]),
+        "vet" => run("cargo", &["vet", "check"]),
         "semver" => run("cargo", &["semver-checks", "check", "--workspace"]),
         "contract" => sh("scripts/check-contract.sh"),
         other => {

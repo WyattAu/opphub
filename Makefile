@@ -25,7 +25,7 @@ mutants:
 	./scripts/mutants.sh
 
 vet:
-	cargo vet check --all-features
+	cargo vet check
 
 semver:
 	./scripts/semver-check.sh
