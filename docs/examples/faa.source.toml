@@ -1,0 +1,32 @@
+# Find-an-apprenticeship (FAA) Display Advert API — source config.
+#
+# READY-PENDING-KEY (ADR-0015): once an operator provisions a key
+# (developer.apprenticeships.education.gov.uk — GOV.UK One Login,
+# unfiltered subscription, free), set FAA_API_KEY in the environment
+# and copy this block into sources.toml. No code changes needed.
+#
+# Source-cited facts (gov.uk developer hub, 2026-12-23):
+#   - every request needs Ocp-Apim-Subscription-Key (401 otherwise)
+#   - every request needs X-Version: 2 (404 otherwise)
+#   - rate limit: 150 requests / 5 minutes (429 beyond)
+#   - item_path below is a first guess — capture a live body
+#     (scripts/capture-fixture.sh) and fix the dot-paths against it
+#     before trusting the first scrape.
+#
+# [[sources]]
+# id = "faa-apprenticeships"
+# type = "json"
+# url = "https://api.apprenticeships.education.gov.uk/vacancies?Sort=AgeDesc&FilterBySubscription=false&NationWideOnly=true"
+# kind = "apprenticeship"
+# item_path = "vacancies"          # verify against a captured body
+#
+# [sources.headers]
+# X-Version = "2"
+# Ocp-Apim-Subscription-Key = "${FAA_API_KEY}"
+#
+# [sources.fields]
+# title = "title"
+# url = "vacancyUrl"               # verify against a captured body
+# org = "employerName"
+# location = "location"
+# closes_on = "closingDate"        # formats covered by the date corpus
