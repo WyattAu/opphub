@@ -20,8 +20,8 @@ jobs:
     # Same-repo VENDORED kit (.forgejo/workflows/rust-kit.yml):
     # forgejo 17 cross-repo reusable calls drop `inputs` (runner/
     # siblings/steps silently default — observed live), so the kit
-    # file is vendored byte-identical from kit-fj-v2 and drift-checked
-    # by scripts/check-kit-sync.sh (upstream pin = kit-fj-v2).
+    # file is vendored byte-identical from kit-fj-v3 and drift-checked
+    # by scripts/check-kit-sync.sh (upstream pin = kit-fj-v3).
     uses: ./.forgejo/workflows/rust-kit.yml
     with:
       tier: b
