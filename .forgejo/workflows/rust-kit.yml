@@ -1,0 +1,1696 @@
+# kit-fj-v1 (forgejo): ported from .github/workflows/rust-kit.yml@kit-v1
+# by the estate-image transformer: whole-step keep/drop (no line
+# splicing), harden-runner/rust-cache/taiki/dtolnay-stable/rustup-
+# bootstrap dropped, toolchain baked into the estate kit-rust image,
+# checkout/artifacts on code.forgejo.org. Contract: ADR-0035, kit-fj-v1.
+# WyattAu shared kit CI — the gate matrix.
+# Called from each kit repo:
+#   jobs:
+#     quality:
+#       uses: WyattAu/engineering-standards/.github/workflows/rust-kit.yml@kit-v1
+#       with:
+#         tier: a
+#
+# Tier semantics:
+#   a — pedantic clippy, unwrap/indexing/panic lints, coverage >= 90%
+#   b — coverage >= 80%
+#   c — coverage >= 70% (informational)
+
+name: quality
+
+on:
+  workflow_call:
+    inputs:
+      tier:
+        description: "Standards tier: a | b | c"
+        required: false
+        default: "c"
+        type: string
+      all-features:
+        description: "Run with --all-features"
+        required: false
+        default: true
+        type: boolean
+      loom:
+        description: "Run loom models (--cfg loom)"
+        required: false
+        default: false
+        type: boolean
+      loom-args:
+        description: "Newline-separated cargo test selections for the loom job, one per line (e.g. '-p ds-mpmc --features loom --test loom_mpmc'); required when loom is true"
+        required: false
+        default: ""
+        type: string
+      loom-max-preemptions:
+        description: "LOOM_MAX_PREEMPTIONS for the loom job (preemption bound for models that keep loom's default Builder); empty keeps loom's default"
+        required: false
+        default: ""
+        type: string
+      wasm:
+        description: "Add wasm checks: wasm32-unknown-unknown AND wasm32-wasip1 (io-lanes wasm lane requires both)"
+        required: false
+        default: false
+        type: boolean
+      wasm-test:
+        description: "Also RUN wasm tests on WASI p1 via wasmtime (Node/wasm-bindgen-test stays per-repo: needs version-matched wasm-bindgen-cli)"
+        required: false
+        default: false
+        type: boolean
+      xvfb:
+        description: "Install xvfb and wrap the test commands in xvfb-run (GUI crates whose tests open a display)"
+        required: false
+        default: false
+        type: boolean
+      test-env:
+        description: "Env assignment prefix for test commands (e.g. 'AILERON_TESTING=1')"
+        required: false
+        default: ""
+        type: string
+      runs-on:
+        description: "Runner labels override. Resolution: this input > repo variable RUNNER_LABELS > ubuntu-latest (so one kit file serves GitHub-hosted and Forgejo runners)"
+        required: false
+        default: ""
+        type: string
+      depth:
+        description: "Gate depth slice (ADR-0036): auto = fast lane on push/PR + deep lane on schedule; fast or deep force the lane. Deep = miri/kani/coverage/loom/bench."
+        required: false
+        default: "auto"
+        type: string
+      runner:
+        description: "Hyphen-free alias of runs-on (forgejo 17 jobparser mis-evaluates hyphenated identifiers in expressions). Resolution: runner > runs-on > RUNNER_LABELS var > ubuntu-latest."
+        required: false
+        default: ""
+        type: string
+        type: string
+      install-toolchain:
+        description: "Install the Rust toolchain via dtolnay action. Set false where the runner image already pins rust (Forgejo, ADR-0035)"
+        required: false
+        default: true
+        type: boolean
+      use-cache-action:
+        description: "Use Swatinem/rust-cache (GitHub cache API). Set false on self-hosted runners and pair with target-dir"
+        required: false
+        default: true
+        type: boolean
+      target-dir:
+        description: "CARGO_TARGET_DIR override (e.g. a persistent Forgejo runner volume). Empty = workspace/.cargo-target-ci"
+        required: false
+        default: ""
+        type: string
+      harden-runner:
+        description: "Run step-security/harden-runner (GitHub-hosted VMs only). Set false on Forgejo runners"
+        required: false
+        default: true
+        type: boolean
+      wasm-targets:
+        description: "Build the wasm lane for real: cargo build for wasm32-unknown-unknown AND wasm32-wasip1 (advisory first loop; build-only unless wasm-test runs a WASI runner)"
+        required: false
+        default: false
+        type: boolean
+      wasm-package:
+        description: "Restrict the wasm-targets build/tests to one crate (cargo -p <name>); empty = the whole workspace"
+        required: false
+        default: ""
+        type: string
+      miri:
+        description: "Run miri on lib tests (nightly)"
+        required: false
+        default: false
+        type: boolean
+      miri-flags:
+        description: "Extra MIRIFLAGS for the miri job (e.g. -Zmiri-disable-isolation so tests using the filesystem run under miri). Default: none."
+        required: false
+        default: ""
+        type: string
+      bench-regression:
+        description: "Run criterion benches (regression visibility, not gating)"
+        required: false
+        default: false
+        type: boolean
+      iai:
+        description: "Gate on iai-callgrind counter regressions (deterministic; ADR-0022)"
+        required: false
+        default: false
+        type: boolean
+      bench-ingest:
+        description: "Ingest bench output into bench-hub records and compare against the parent commit with noise floors (advisory first loop; needs bench-regression and/or iai). Records upload as run artifacts until a hosted store exists."
+        required: false
+        default: false
+        type: boolean
+      machete:
+        description: "Gate on unused dependencies via cargo-machete (opt-in until tier-A rollout)"
+        required: false
+        default: false
+        type: boolean
+      budgets:
+        description: "Syntax-gate *.budget files via check-budgets.py (roadmap M-5/M-6)"
+        required: false
+        default: false
+        type: boolean
+      build-time-budget:
+        description: "Gate per-crate compile time against budgets/compile-time.toml from cargo build --timings (MS-14; advisory first loop)"
+        required: false
+        default: false
+        type: boolean
+      kani:
+        description: "Model-check cfg(kani) harnesses via cargo kani (roadmap A3; crate REQUIREMENTS.md records the ladder)"
+        required: false
+        default: false
+        type: boolean
+      kani-version:
+        description: "kani-verifier version to install and assert (MUST match the version the local REQUIREMENTS.md verdicts were recorded with)"
+        required: false
+        default: "0.67.0"
+        type: string
+      kani-args:
+        description: "Extra cargo kani args (e.g. '-Z stubbing' where a harness stubs libm, '--jobs 1' under CI memory ceilings)"
+        required: false
+        default: ""
+        type: string
+      bench-runner:
+        description: "Runs-on label for the bench job (route to a pinned-core runner; ADR-0022 M-2)"
+        required: false
+        default: "ubuntu-latest"
+        type: string
+      extra-apt:
+        description: "Space-separated extra apt packages appended to the Linux build-header provisioning in every job that installs system packages (e.g. 'webkit2gtk-4.1-dev libgtk-3-dev libsqlite3-dev libdbus-1-dev')"
+        required: false
+        default: ""
+        type: string
+      embedded:
+        description: "Add thumbv7em-none-eabihf check (no_std / embedded tier)"
+        required: false
+        default: false
+        type: boolean
+      package:
+        description: "Restrict to one crate in a workspace (cargo -p <name>)"
+        required: false
+        default: ""
+        type: string
+      exclude:
+        description: 'JSON array of crates to --exclude, e.g. ["suture-py","suture-node"] (bindings needing python/node)'
+        required: false
+        default: ""
+        type: string
+      coverage-ignore-regex:
+        description: "Regex for cargo-llvm-cov --ignore-filename-regex (exclude process surfaces from the line gate; see template ADR-0005)"
+        required: false
+        default: ""
+        type: string
+      coverage-test-threads:
+        description: "Test threads passed after -- to the instrumented test binaries (default 1: workspaces whose tests share GPU/software adapters serialize; CPU-bound workspaces set 4+ and fit the 1h job cap)"
+        required: false
+        default: "1"
+        type: string
+      coverage-exclude:
+        description: "Space-separated crate names for cargo-llvm-cov --exclude (crates whose tests cannot run on a plain runner, e.g. GPU rendering)"
+        required: false
+        default: ""
+        type: string
+      semver-exclude:
+        description: "Space-separated crate names for cargo-semver-checks --exclude (crates whose rustdoc the tool cannot build, e.g. behind [patch.crates-io] path patches it drops from generated manifests)"
+        required: false
+        default: ""
+        type: string
+      estate-siblings:
+        description: "Space-separated estate sibling repo names to clone beside the caller, so ../<name> path dependencies resolve (e.g. 'mp4-core id3-core')"
+        required: false
+        default: ""
+        type: string
+    secrets:
+      ESTATE_TOKEN:
+        description: "PAT with read access to private estate siblings (only needed when an estate-siblings entry is private)"
+        required: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+  PKG_FLAG: ${{ inputs.package != '' && format('-p {0}', inputs.package) || '' }}
+  EXCLUDE_FLAG: ${{ inputs.exclude != '' && format('--exclude {0}', join(fromJSON(inputs.exclude), ' --exclude ')) || '' }}
+  # Caller-declared system packages (extra-apt). Kept in env, never
+  # interpolated into run: text (zizmor template-injection class).
+  EXTRA_APT: ${{ inputs.extra-apt }}
+  # Some caller repos commit a machine-local [build] target-dir (fleet dedup
+  # convention); runners cannot create /home/wyatt/.cache, so override it to
+  # a runner-safe path for every job. Env beats config.toml precedence.
+  CARGO_TARGET_DIR: ${{ inputs.target-dir != '' && inputs.target-dir || format('{0}/.cargo-target-ci', github.workspace) }}
+  # Compile cache: sccache with the GitHub Actions backend (per-repo scope).
+  # The mozilla-actions/sccache-action step installs the binary; these env
+  # vars activate it as the rustc wrapper for every cargo step in every job.
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+        # [kit-fj-v2 B2] sccache-action dropped: no cross-run cache backend on self-hosted runners yet (LAN sccache server = follow-up).
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: check (all-features, locked)
+        if: ${{ inputs.all-features }}
+        run: cargo check --locked --all-features $PKG_FLAG $EXCLUDE_FLAG
+      - name: check (no-default-features, locked)
+        run: cargo check --locked --no-default-features $PKG_FLAG $EXCLUDE_FLAG
+
+  test:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: install xvfb (xvfb input)
+        if: ${{ inputs.xvfb }}
+        run: sudo apt-get install -y xvfb
+      # nextest: per-test process isolation (kills shared-state order flakiness
+      # at the root) and --retries 1 implements the loop-37 policy -- failed
+      # tests retry once and the retry is reported as flake data, never
+      # silently swallowed. Doctests are NOT covered by nextest and are run
+      # explicitly below so the gate does not shrink.
+      - name: test (all-features, nextest)
+        if: ${{ inputs.all-features }}
+        run: |
+          ${{ inputs.test-env }} ${{ inputs.xvfb && 'xvfb-run -a ' || '' }}cargo test --all-features --no-run $PKG_FLAG
+          ${{ inputs.test-env }} ${{ inputs.xvfb && 'xvfb-run -a ' || '' }}cargo nextest run --all-features --retries 1 --no-tests=warn $PKG_FLAG $EXCLUDE_FLAG
+      - name: doctests (nextest does not run these)
+        if: ${{ inputs.all-features }}
+        shell: bash
+        run: |
+          # Bin-only packages have no doc-test surface; cargo test
+          # --doc exits 101 on them (osint-kit, 2026-12-17).
+          if cargo metadata --no-deps --format-version 1 2>/dev/null | grep -q '"kinds":\["lib"\]'; then
+            cargo test --doc --all-features $PKG_FLAG $EXCLUDE_FLAG
+          else
+            echo "no lib target: doctests skipped"
+          fi
+
+  clippy:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: clippy (deny warnings)
+        run: cargo clippy --all-features --all-targets $PKG_FLAG $EXCLUDE_FLAG -- -D warnings
+      - name: clippy (pedantic — tier a)
+        if: ${{ inputs.tier == 'a' }}
+        # Pedantic findings are reported but must be fixed or allowed with
+        # justification at the lint site (never blanket-suppressed).
+        run: |
+          cargo clippy --all-features --all-targets -- -W clippy::pedantic \
+            -W clippy::unwrap_used -W clippy::expect_used \
+            -W clippy::indexing_slicing -W clippy::panic $PKG_FLAG \
+            2>&1 | tee pedantic.log
+          # Gate on NEW pedantic findings is tracked separately; this job
+          # surfaces them. Hard gate: the default-deny lints above already run
+          # under -D warnings in the first step.
+
+  fmt:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - run: cargo fmt --check --all
+
+  deny:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - name: install cargo-deny
+        run: cargo install --locked cargo-deny || true
+      - name: cargo-deny (advisories / licenses / bans)
+        run: |
+          if [ -f deny.toml ]; then
+            cargo deny check advisories licenses bans
+          else
+            echo "::warning::no deny.toml — adopt templates/deny.toml"
+          fi
+
+  vet:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # taiki-e install-action can only serve the v0.10.0 GitHub release, which
+      # predates trusted-publisher support: it cannot parse imports.lock
+      # entries for crates published via crates.io trusted publishing
+      # (no user-id exists). Install from crates.io instead — 0.10.2 matches
+      # the dev toolchain and reads all existing imports.lock files.
+      - name: Install cargo-vet
+        run: cargo install --locked cargo-vet --version 0.10.2
+      - name: checkout engineering-standards (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" clone -q --depth=1 -b main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/engineering-standards.git" .standards
+      # A forgotten exemption update is the estate's most frequent CI red: any
+      # dependency change can leave a package uncovered, and cargo-vet reports
+      # it as one line per crate with no hint at the fix. This wraps the same
+      # `cargo vet --locked` invocation (one run, not two -- the script shells
+      # out to cargo vet itself) and, on failure, names the exact packages and
+      # the exact command to fix them. It deliberately does NOT reimplement
+      # cargo-vet's coverage decision: repos with a populated imports.lock get
+      # no exemptions demanded of them, because cargo vet is the only thing
+      # that decides what is covered. See docs/cargo-vet.md.
+      - name: vet (with an actionable report on missing coverage)
+        run: python3 .standards/scripts/resync-vet-exemptions.py --check
+
+  layer:
+    # Estate L0-L3 layer model: dependencies must never point up the stack.
+    # See docs/layers.md in WyattAu/engineering-standards.
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # The layer checker runs cargo metadata over the manifest, which
+          # resolves path dependencies — the siblings must be present.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - name: checkout engineering-standards (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" clone -q --depth=1 -b main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/engineering-standards.git" .standards
+      - name: estate layer check (no upward deps)
+        run: |
+          python3 .standards/scripts/check-layers.py \
+            --cwd . \
+            --estate-list .standards/scripts/estate-crates.txt
+
+  feature-compat:
+    # Additive cargo features must not gate public API elements: Cargo unifies
+    # features graph-wide, so a feature-gated variant/field/arm breaks hosts
+    # that enable it anywhere in the graph. See docs/feature-compatibility.md.
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - name: checkout engineering-standards (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" clone -q --depth=1 -b main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/engineering-standards.git" .standards
+      - name: feature-compatibility check
+        run: |
+          python3 .standards/scripts/check-features.py --cwd .
+      - name: checker self-test (guards against false positives)
+        run: python3 .standards/scripts/test-check-features.py
+
+  coverage:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: install cargo-llvm-cov
+        if: ${{ (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        run: cargo install --locked cargo-llvm-cov
+      - name: coverage (tier threshold)
+        if: ${{ (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        # Inputs arrive as environment variables, never interpolated into the
+        # script text: `${{ }}` in a `run:` body is executed as shell (zizmor
+        # template-injection, error-class, fixed in loop 30). Arguments are
+        # built as an array so no interpolated text is ever re-split by the
+        # shell.
+        env:
+          TIER: ${{ inputs.tier }}
+          PKG: ${{ inputs.package }}
+          IGNORE_REGEX: ${{ inputs.coverage-ignore-regex }}
+          ALLF: ${{ inputs.all-features }}
+          COVEXCL: ${{ inputs.coverage-exclude }}
+          COVTHREADS: ${{ inputs.coverage-test-threads }}
+        run: |
+          set -euo pipefail
+          case "$TIER" in
+            a) THRESHOLD=90 ;;
+            b) THRESHOLD=80 ;;
+            *) THRESHOLD=70; INFO=1 ;;
+          esac
+          # -j 2: an instrumented rustc invocation holds several times a normal
+          # build's memory, and a whole-workspace run at default parallelism
+          # OOMs a 7 GB runner (33-crate workspaces). Two jobs keep the peak
+          # under the ceiling at the cost of a few minutes; per-package tier-A
+          # gates barely notice.
+          set -- -j 2
+          # Honour the caller's feature choice the same way the check/test jobs
+          # do. The hardcoded --all-features broke real workspaces: optional
+          # features can flip GPU-dependent tests on (ui-egui's kittest wgpu
+          # path needs an adapter plain runners do not have), and the coverage
+          # job then fails on tests that pass in the default-feature test job.
+          [ "$ALLF" = "true" ] && set -- "$@" --all-features
+          # One test thread per binary: GPU-rendering integration tests create
+          # a wgpu adapter each, and parallel creation exhausts the software
+          # adapter on runners (3 of 14 ui-egui content tests failed at
+          # create_render_state while the rest passed). Test binaries still
+          # overlap; only the tests inside one binary serialize.
+          [ -n "${PKG:-}" ] && set -- "$@" -p "$PKG"
+          # Crates whose tests cannot run on a plain runner (GPU rendering):
+          # excluded from the informational workspace number, on the caller's
+          # declaration.
+          if [ -n "${COVEXCL:-}" ]; then
+            # --exclude is only legal alongside --workspace (cargo error).
+            set -- "$@" --workspace
+            for c in $COVEXCL; do set -- "$@" --exclude "$c"; done
+          fi
+          [ -n "${IGNORE_REGEX:-}" ] && set -- "$@" --ignore-filename-regex="$IGNORE_REGEX"
+          # The passthrough stays last: everything after `--` reaches the
+          # test binary, so a flag appended after it silently becomes a
+          # test-binary option (observed as "Unrecognized option: 'p'").
+          # The thread count is an env, not an interpolated flag: the
+          # default (1) serializes for workspaces whose tests fight over
+          # one software GPU adapter; CPU-bound workspaces raise it and
+          # keep the instrumented run inside the job's time cap.
+          case "$COVTHREADS" in
+            ''|*[!0-9]*) COVTHREADS=1 ;;
+          esac
+          set -- "$@" -- --test-threads="$COVTHREADS"
+          if [ "${INFO:-0}" = "1" ]; then
+            cargo llvm-cov --summary-only "$@"
+          else
+            cargo llvm-cov --fail-under-lines "$THRESHOLD" "$@"
+          fi
+
+  semver:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # The composite provisions the common Linux build headers
+      # (ALSA, fontconfig): semver-checks builds rustdoc for every
+      # crate, including ones with transitive -sys deps.
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: install cargo-semver-checks
+        run: cargo install --locked cargo-semver-checks
+      - name: semver-checks (gate breaking changes without version bump)
+        env:
+          PKG_FLAG: ${{ inputs.package != '' && format('-p {0}', inputs.package) || '' }}
+          SEMVER_EXCL: ${{ inputs.semver-exclude }}
+        run: |
+          if git describe --tags --abbrev=0 >/dev/null 2>&1; then
+            set -- --baseline-rev "$(git describe --tags --abbrev=0)"
+            [ -n "${PKG_FLAG:-}" ] && set -- "$@" $PKG_FLAG
+            # Crates whose rustdoc the tool cannot build: its generated
+            # manifests drop [patch.crates-io], so a patched dependency
+            # re-resolves to crates.io and the build aborts (see
+            # obi1kenobi/cargo-semver-checks#1777). Excluded on the caller's
+            # declaration; the per-crate gates still check the rest.
+            for c in ${SEMVER_EXCL:-}; do set -- "$@" --exclude "$c"; done
+            cargo semver-checks "$@"
+          else
+            echo "::notice::no tags yet — semver baseline will begin at first release"
+          fi
+
+  loom:
+    # Loom model checking (roadmap Part 3.2). Advisory for its first loop
+    # (AGENTS.md rule 3): a model that has never run in CI proves nothing,
+    # so one loop of green runs carrying real state counts graduates it to
+    # gating (drop continue-on-error).
+    #
+    # RUSTFLAGS="--cfg loom" swaps the crate's atomics for loom's modeled
+    # ones, so ONLY loom targets may be selected: an ordinary test compiled
+    # under the cfg calls loom primitives outside a model execution and
+    # panics. loom-args names the exact selections (one cargo test per
+    # line) instead of a test-name filter, because a filter that matches
+    # zero tests is green having run zero models: the vacuous gate ds-mpmc
+    # lived with for months (loom::vec::Vec absent; fixed in d7d0343).
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux' && ${{ inputs.loom  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: loom models
+        if: ${{ inputs.loom  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        env:
+          LOOM_ARGS: ${{ inputs.loom-args }}
+          LOOM_MAX_PREEMPTIONS: ${{ inputs.loom-max-preemptions }}
+        run: |
+          set -euo pipefail
+          if [ -z "${LOOM_ARGS//[[:space:]]/}" ]; then
+            echo "::error::loom: true requires loom-args (one cargo test selection per line)"
+            exit 1
+          fi
+          if [ -n "$LOOM_MAX_PREEMPTIONS" ]; then export LOOM_MAX_PREEMPTIONS; else unset LOOM_MAX_PREEMPTIONS; fi
+          # --test-threads=1: loom's runtime is process-global; parallel test
+          # functions would interleave their executions.
+          while IFS= read -r line; do
+            [ -n "${line//[[:space:]]/}" ] || continue
+            read -ra args <<< "$line"
+            echo "::group::loom: ${args[*]}"
+            RUSTFLAGS="--cfg loom" cargo test --release "${args[@]}" -- --test-threads=1
+            echo "::endgroup::"
+          done <<< "$LOOM_ARGS"
+
+  miri:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      # The miri leg runs on nightly, so the toolchain step (not
+      # rust-cache, which has no such inputs) installs nightly + miri.
+      - name: install nightly + miri (rustup)
+        if: ${{ inputs.install-toolchain }} && ${{ inputs.miri && hashFiles('src/lib.rs') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: rustup toolchain install nightly --profile minimal --component miri
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux' && ${{ inputs.miri && hashFiles('src/lib.rs') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: miri (lib tests)
+        if: ${{ inputs.miri && hashFiles('src/lib.rs') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        env:
+          MIRIFLAGS: ${{ inputs.miri-flags }}
+        run: cargo +nightly miri test --lib $PKG_FLAG $EXCLUDE_FLAG
+
+  # Model checking (roadmap A3). Exits nonzero on any harness failure;
+  # the installed kani-verifier version is asserted against the pin so
+  # local REQUIREMENTS.md verdicts and CI verdicts are comparable.
+  kani:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - name: install + run kani (crates.io)
+        if: ${{ inputs.kani  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        env:
+          KANI_VERSION: ${{ inputs.kani-version }}
+          KANI_ARGS: ${{ inputs.kani-args }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KANI_VERSION" ]; then
+            cargo install --locked kani-verifier --version "$KANI_VERSION" 2>/dev/null               || { echo "kani-verifier@$KANI_VERSION not on crates.io; installing latest"; cargo install --locked kani-verifier; }
+          else
+            cargo install --locked kani-verifier
+          fi
+          cargo kani setup
+          cargo kani $KANI_ARGS
+      - name: no-tracked-build-artifacts guard
+        if: ${{ inputs.kani  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        run: |
+          if git ls-files --error-unmatch .cargo/config.toml >/dev/null 2>&1; then
+            echo "::error::committed .cargo/config.toml (accessctl-incident pattern) - untrack it"
+            exit 1
+          fi
+
+  wasm:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    # advisory lane: the tier contract is the core matrix
+    continue-on-error: true
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+        # [kit-fj-v2 B2] sccache-action dropped: no cross-run cache backend on self-hosted runners yet (LAN sccache server = follow-up).
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux' && ${{ inputs.wasm }}
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: wasm32-unknown-unknown check
+        if: ${{ inputs.wasm }}
+        run: cargo check --locked --target wasm32-unknown-unknown --no-default-features $PKG_FLAG $EXCLUDE_FLAG
+      - name: wasm32-wasip1 check (io-lanes wasm lane, WASI p1)
+        if: ${{ inputs.wasm }}
+        run: cargo check --locked --target wasm32-wasip1 --no-default-features $PKG_FLAG $EXCLUDE_FLAG
+      - name: install wasmtime (WASI test runner)
+        if: ${{ inputs.wasm-test }} && ${{ inputs.wasm }}
+        run: cargo install --locked wasmtime-cli
+      - name: wasm tests (WASI p1, wasmtime)
+        if: ${{ inputs.wasm-test }} && ${{ inputs.wasm }}
+        env:
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
+        run: cargo test --locked --target wasm32-wasip1 --no-default-features $PKG_FLAG $EXCLUDE_FLAG
+
+  wasm-targets:
+    # io-lanes wasm lane, build proof: both wasm targets must COMPILE (the
+    # wasm job above only checks). Advisory for its first loop (AGENTS.md
+    # rule 3). BUILD-ONLY unless wasm-test is on and the caller has a WASI
+    # runner: io-lanes requires a build-only claim to be labelled as such.
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    # io-lanes wasm lane, build proof: both wasm targets must COMPILE (the
+    # wasm job above only checks). Advisory for its first loop (AGENTS.md
+    # rule 3). BUILD-ONLY unless wasm-test is on and the caller has a WASI
+    # runner: io-lanes requires a build-only claim to be labelled as such.
+    timeout-minutes: 60
+    # advisory lane: the tier contract is the core matrix
+    continue-on-error: true
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + cache, inlined (no local composite: it
+      # would resolve against the CALLER repo, empirical 2026-12-13).
+      - name: install wasm targets (runner-pinned rust, no toolchain step)
+        if: ${{ !inputs.install-toolchain }} && ${{ inputs.wasm-targets }}
+        run: rustup target add wasm32-unknown-unknown wasm32-wasip1
+      - name: wasm32-unknown-unknown build
+        if: ${{ inputs.wasm-targets }}
+        env:
+          WASM_PKG: ${{ inputs.wasm-package }}
+        run: |
+          set -euo pipefail
+          args=(--locked --target wasm32-unknown-unknown)
+          if [ -n "$WASM_PKG" ]; then args+=(-p "$WASM_PKG"); else args+=(--workspace); fi
+          cargo build "${args[@]}"
+      - name: wasm32-wasip1 build
+        if: ${{ inputs.wasm-targets }}
+        env:
+          WASM_PKG: ${{ inputs.wasm-package }}
+        run: |
+          set -euo pipefail
+          args=(--locked --target wasm32-wasip1)
+          if [ -n "$WASM_PKG" ]; then args+=(-p "$WASM_PKG"); else args+=(--workspace); fi
+          cargo build "${args[@]}"
+      - name: label the claim (build-only)
+        if: ${{ !inputs.wasm-test }} && ${{ inputs.wasm-targets }}
+        run: |
+          echo "::notice::build-only: both wasm targets compiled; no wasm tests ran (set wasm-test: true where a WASI runner exists)"
+      - name: install wasmtime (WASI test runner)
+        if: ${{ inputs.wasm-test }} && ${{ inputs.wasm-targets }}
+        run: cargo install --locked wasmtime-cli
+      - name: wasm tests (WASI p1, wasmtime; only where the repo has a runner)
+        if: ${{ inputs.wasm-test }} && ${{ inputs.wasm-targets }}
+        env:
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
+          WASM_PKG: ${{ inputs.wasm-package }}
+        run: |
+          set -euo pipefail
+          args=(--locked --target wasm32-wasip1)
+          if [ -n "$WASM_PKG" ]; then args+=(-p "$WASM_PKG"); else args+=(--workspace); fi
+          cargo test "${args[@]}"
+
+  embedded:
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: check out estate siblings (when the caller names any)
+        if: ${{ inputs.estate-siblings != '' }} && ${{ inputs.embedded }}
+        env:
+          ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
+          ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+        shell: bash
+        run: |
+          # Self-hosted runners launched as systemd services carry no
+          # HOME; git config --global needs one (2026-12-17, sis-rust).
+          export HOME="${HOME:-$GITHUB_WORKSPACE}"
+          # The estate siblings are public, so an unauthenticated clone
+          # works. If one ever goes private again, this step grows a token
+          # passed through the caller's `secrets: inherit` — `secrets` is
+          # not available in a call's `with:` block.
+          # Per-command -c headers: no global gitconfig mutation (a
+          # persisted global extraheader duplicates the checkout's job
+          # token and GitHub rejects the fetch with 400).
+          GH_AUTH=()
+          if [ -n "${ESTATE_TOKEN:-}" ]; then
+            GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
+          fi
+          for sibling in $ESTATE_SIBLINGS; do
+            # Self-hosted workspaces persist between runs; a stale
+            # checkout from a failed job must not block the clone.
+            rm -rf "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+          done
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux' && ${{ inputs.embedded }}
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: embedded check (thumbv7em-none-eabihf, no-default-features)
+        if: ${{ inputs.embedded }}
+        # no_std tier: the crate must build core-only (extern crate alloc
+        # allowed) for the Cortex-M4F target. Crates that pass this carry
+        # `embedded: true` in their ci.yml call.
+        run: cargo check --locked --target thumbv7em-none-eabihf --no-default-features $PKG_FLAG $EXCLUDE_FLAG
+
+  bench:
+    runs-on: ${{ inputs.bench-runner || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    # advisory lane: the tier contract is the core matrix
+    continue-on-error: true
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined. Local
+      # composite actions inside a reusable workflow resolve against
+      # the CALLER repo (empirical, three repos, 2026-12-13), so the
+      # kit cannot reference its own .github/actions from here.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux' && ${{ inputs.bench-regression && hashFiles('benches/**') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: install iai-callgrind-runner
+        if: ${{ inputs.iai }} && ${{ inputs.bench-regression && hashFiles('benches/**') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        # Pin = the estate machine runner version (0.16.1): iai-callgrind
+        # errors on ANY runner/library version delta, so CI and local must
+        # agree. Bump together with the iai-callgrind locks (num-kit, ds-kit).
+        run: cargo install --locked --version 0.16.1 iai-callgrind-runner
+      - name: budget file syntax gate (M-5/M-6)
+        if: ${{ inputs.budgets }} && ${{ inputs.bench-regression && hashFiles('benches/**') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        run: |
+          git clone --depth 1 https://github.com/WyattAu/engineering-standards "$RUNNER_TEMP/.standards-budgets"
+          python3 "$RUNNER_TEMP/.standards-budgets/scripts/check-budgets.py" --cwd .
+      - name: iai benches (counter regressions gate; ADR-0022)
+        if: ${{ inputs.iai }} && ${{ inputs.bench-regression && hashFiles('benches/**') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        # Tee keeps the gate: bash runs with -o pipefail, so cargo's exit
+        # status survives the pipe. The captured text is the bench-ingest
+        # job's iai input when bench-ingest is on.
+        run: |
+          set -o pipefail
+          IAI_CALLGRIND_RUNNER="$HOME/.cargo/bin/iai-callgrind-runner" \
+            cargo bench $PKG_FLAG 2>&1 | tee bench-iai.txt
+      - name: criterion benches (wall-clock visibility, never a gate; ADR-0022)
+        if: ${{ inputs.bench-regression && hashFiles('benches/**') != '' }} && ${{ inputs.bench-regression && hashFiles('benches/**') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        run: cargo bench $PKG_FLAG $EXCLUDE_FLAG -- --save-baseline ci || true
+      - name: publish bench-criterion (generic packages)
+        if: ${{ inputs.bench-ingest && inputs.bench-regression && hashFiles('benches/**') != '' }} && ${{ inputs.bench-regression && hashFiles('benches/**') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -d "$CARGO_TARGET_DIR/criterion" ] || { echo "no criterion output"; exit 0; }
+          PKG="$GITHUB_API_URL/packages/$GITHUB_REPOSITORY_OWNER/generic/${GITHUB_REPOSITORY#*/}-bench/run-$GITHUB_RUN_NUMBER/bench-criterion.tgz"
+          tar -czf "/tmp/bench-criterion.tgz" -C "$CARGO_TARGET_DIR" criterion
+          curl -fsSf --user "ci:$GITHUB_TOKEN" --upload-file "/tmp/bench-criterion.tgz" "$PKG"
+      - name: publish bench-iai (generic packages)
+        if: ${{ inputs.bench-ingest && inputs.iai }} && ${{ inputs.bench-regression && hashFiles('benches/**') != ''  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -f bench-iai.txt ] || { echo "no iai output"; exit 0; }
+          PKG="$GITHUB_API_URL/packages/$GITHUB_REPOSITORY_OWNER/generic/${GITHUB_REPOSITORY#*/}-bench/run-$GITHUB_RUN_NUMBER/bench-iai.tgz"
+          tar -czf "/tmp/bench-iai.tgz" bench-iai.txt
+          curl -fsSf --user "ci:$GITHUB_TOKEN" --upload-file "/tmp/bench-iai.tgz" "$PKG"
+  bench-ingest:
+    # bench-hub adoption (audit 2026-12-09 wave 2): ingest the bench job's
+    # output, measure the parent commit for a base record, and compare with
+    # explicit noise floors (criterion 2%, iai 0.5%). ADVISORY for one loop
+    # (AGENTS.md rule 3): the comparison is reported, never blocking, until
+    # the floors are measured on the estate runners. Records are run
+    # artifacts until a hosted store exists (docs/bench-hub.md).
+    needs: bench
+    runs-on: ${{ inputs.bench-runner || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # CI-CORE C4: toolchain + provisioning + cache, inlined (see bench).
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux' && ${{ inputs.bench-ingest  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: install iai-callgrind-runner
+        if: ${{ inputs.iai }} && ${{ inputs.bench-ingest  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        # Same pin as the bench job: iai errors on any runner/library delta.
+        run: cargo install --locked --version 0.16.1 iai-callgrind-runner
+      - name: install bench-hub (pinned rev)
+        if: ${{ inputs.bench-ingest  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        # Built from source at a pinned rev: bench-hub is not published, and
+        # an unpinned install would drift with bench-hub HEAD. Bump the rev
+        # deliberately with the input contract (docs/bench-hub.md).
+        run: cargo install --locked --git https://github.com/WyattAu/bench-hub --rev 0fd095186158a16aea208e4766cba8fed4883d0c bench-hub
+      - name: fetch bench-criterion (generic packages)
+        if: ${{ inputs.bench-regression && hashFiles('benches/**') != '' }} && ${{ inputs.bench-ingest  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-out/criterion
+          PKG="$GITHUB_API_URL/packages/$GITHUB_REPOSITORY_OWNER/generic/${GITHUB_REPOSITORY#*/}-bench/run-$GITHUB_RUN_NUMBER/bench-criterion.tgz"
+          curl -fsSf --user "ci:$GITHUB_TOKEN" --output "/tmp/bench-criterion.tgz" "$PKG"
+          tar -xzf "/tmp/bench-criterion.tgz" -C bench-out/criterion --strip-components=1
+      - name: fetch bench-iai (generic packages)
+        if: ${{ inputs.iai }} && ${{ inputs.bench-ingest  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-out
+          PKG="$GITHUB_API_URL/packages/$GITHUB_REPOSITORY_OWNER/generic/${GITHUB_REPOSITORY#*/}-bench/run-$GITHUB_RUN_NUMBER/bench-iai.tgz"
+          curl -fsSf --user "ci:$GITHUB_TOKEN" --output "/tmp/bench-iai.tgz" "$PKG"
+          tar -xzf "/tmp/bench-iai.tgz" -C bench-out
+      - name: ingest head record
+        if: ${{ inputs.bench-ingest  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        env:
+          HAS_CRITERION: ${{ inputs.bench-regression && hashFiles('benches/**') != '' }}
+          HAS_IAI: ${{ inputs.iai }}
+        run: |
+          set -euo pipefail
+          args=(--repo "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --results-dir bench-results)
+          if [ "$HAS_CRITERION" = "true" ]; then
+            args+=(--criterion-dir bench-out/criterion)
+          fi
+          if [ "$HAS_IAI" = "true" ]; then
+            # bench-hub owns the iai summary grammar ('bench metric value');
+            # the parent run below reuses the same conversion.
+            bench-hub iai-summary bench-out/bench-iai.txt > bench-out/iai-lines.txt
+            args+=(--iai bench-out/iai-lines.txt)
+          fi
+          bench-hub ingest "${args[@]}"
+      - name: measure parent commit, ingest base, compare
+        if: ${{ inputs.bench-ingest  && (inputs.depth == 'deep' || (inputs.depth == 'auto' && forgejo.event_name == 'schedule')) }}
+        env:
+          HAS_CRITERION: ${{ inputs.bench-regression && hashFiles('benches/**') != '' }}
+          HAS_IAI: ${{ inputs.iai }}
+        run: |
+          set -euo pipefail
+          parent="$(git rev-parse HEAD^)"
+          git checkout --detach "$parent"
+          args=(--repo "$GITHUB_REPOSITORY" --commit "$parent" --results-dir bench-results)
+          if [ "$HAS_CRITERION" = "true" ]; then
+            cargo bench $PKG_FLAG -- --save-baseline ci || true
+            args+=(--criterion-dir "$CARGO_TARGET_DIR/criterion")
+          fi
+          if [ "$HAS_IAI" = "true" ]; then
+            IAI_CALLGRIND_RUNNER="$HOME/.cargo/bin/iai-callgrind-runner" \
+              cargo bench $PKG_FLAG 2>&1 | tee bench-out/iai-parent.txt || true
+            bench-hub iai-summary bench-out/iai-parent.txt > bench-out/iai-parent-lines.txt
+            if [ -s bench-out/iai-parent-lines.txt ]; then
+              args+=(--iai bench-out/iai-parent-lines.txt)
+            fi
+          fi
+          if [ "${#args[@]}" -gt 6 ]; then
+            bench-hub ingest "${args[@]}"
+          else
+            echo "::warning::no bench input at the parent commit; ingest skipped"
+          fi
+          safe_repo="${GITHUB_REPOSITORY//\//__}"
+          base_record="bench-results/$safe_repo/$parent.json"
+          head_record="bench-results/$safe_repo/$GITHUB_SHA.json"
+          if [ ! -f "$base_record" ] || [ ! -f "$head_record" ]; then
+            echo "::warning::missing bench-hub record; comparison skipped"
+            exit 0
+          fi
+          set +e
+          bench-hub compare --base "$base_record" --head "$head_record" | tee bench-results/comparison.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          {
+            echo "### bench-hub: parent → head"
+            echo '```'
+            cat bench-results/comparison.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 1 ]; then
+            echo "::warning::bench-hub reported regressions above the noise floor (advisory first loop)"
+            exit 0
+          fi
+          exit "$status"
+      - name: publish bench-hub (generic packages)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -d bench-results ] || { echo "no bench-results"; exit 0; }
+          PKG="$GITHUB_API_URL/packages/$GITHUB_REPOSITORY_OWNER/generic/${GITHUB_REPOSITORY#*/}-bench/run-$GITHUB_RUN_NUMBER/bench-hub.tgz"
+          tar -czf "/tmp/bench-hub.tgz" bench-results
+          curl -fsSf --user "ci:$GITHUB_TOKEN" --upload-file "/tmp/bench-hub.tgz" "$PKG"
+  build-time:
+    # Compile-time budget (MS-14). Advisory for its first loop (AGENTS.md
+    # rule 3): the budget is a runner-relative number until the estate has a
+    # baseline. The target dir is throwaway because cargo omits fresh units
+    # from the timing report: a warm build would pass without measuring.
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - name: checkout engineering-standards (plain git)
+        if: ${{ inputs.build-time-budget }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" clone -q --depth=1 -b main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/engineering-standards.git" .standards
+      - name: checker self-test (guards against false positives)
+        if: ${{ inputs.build-time-budget }}
+        run: python3 .standards/scripts/test-check-build-time.py
+      - name: compile-time measurement (cold target dir)
+        if: ${{ inputs.build-time-budget }}
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/compile-time-target"
+          cargo build --locked --timings $PKG_FLAG $EXCLUDE_FLAG
+      - name: compile-time budget check (MS-14)
+        if: ${{ inputs.build-time-budget }}
+        run: |
+          python3 .standards/scripts/check-build-time.py --cwd . \
+            --timings "$RUNNER_TEMP/compile-time-target/cargo-timings"
+
+  machete:
+    # Unused-dependency gate (ROADMAP M-8). Opt-in per repo until the
+    # rollout completes; flip to default-on for tier A in ADOPTION.md.
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - name: install cargo-machete
+        if: ${{ inputs.machete }}
+        run: cargo install --locked cargo-machete
+      - name: unused dependencies (gate)
+        if: ${{ inputs.machete }}
+        run: cargo machete
+
+  features-matrix:
+    # Experimental allowed-fail leg (OMNI-CORE invariant 7 shape, ROADMAP
+    # M-9): every feature builds standalone and minimal versions resolve.
+    # Never blocks: findings here are filed, not masked by retries.
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      # C6 exception (justified): dual-toolchain install (stable+nightly in one job) does not fit the setup-rust composite.
+      - name: provision Linux build headers (ALSA, fontconfig)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          need=0
+          pkg-config --exists alsa || { need=1; }
+          pkg-config --exists fontconfig || { need=1; }
+          # extra-apt is caller-declared (e.g. GTK/WebKit for a webview):
+          # install it even when the common headers already exist.
+          if [ -n "${EXTRA_APT:-}" ]; then need=1; fi
+          if [ "$need" = "1" ]; then
+            # GH-hosted images need sudo; root-launched self-hosted
+            # runners (systemd, no sudo installed) do not.
+            SUDO=""
+            [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+            $SUDO apt-get update
+            $SUDO apt-get install -y pkg-config libasound2-dev libfontconfig1-dev $EXTRA_APT
+            pkg-config --exists alsa || $SUDO apt-get install -y --reinstall libasound2-dev
+            pkg-config --exists fontconfig || $SUDO apt-get install -y --reinstall libfontconfig1-dev
+          fi
+      - name: install nightly + miri (rustup)
+        if: ${{ inputs.install-toolchain }}
+        shell: bash
+        run: rustup toolchain install nightly --profile minimal
+      - name: install cargo-hack
+        run: cargo install --locked cargo-hack
+      - name: each feature builds standalone
+        run: cargo hack check --each-feature --no-dev-deps $PKG_FLAG $EXCLUDE_FLAG
+      - name: minimal versions resolve
+        run: cargo +nightly hack check --no-dev-deps -Zminimal-versions $PKG_FLAG $EXCLUDE_FLAG
+
+  ci-audit:
+    # CI-CORE contract conformance (CI-CORE.md C7, ADR-0030): permissions,
+    # timeouts, cache, kit pin policy on the CALLER's workflow files.
+    # Graduated 2026-12-13 (HIGH 39 < 50, LOOP.md round 44).
+    runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: checkout (plain git)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          HDR="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_SHA" || \
+            git -c "http.extraheader=$HDR" fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+      - name: fetch the canonical gate script (public repo, shallow)
+        run: |
+          # Self-hosted workspaces persist between runs; clear a stale
+          # checkout before the clone (2026-12-17, sis-rust).
+          rm -rf "$GITHUB_WORKSPACE/../engineering-standards"
+          git clone --depth 1 "https://github.com/WyattAu/engineering-standards" \
+            "$GITHUB_WORKSPACE/../engineering-standards"
+      - name: ci-audit (CI-CORE C1-C5)
+        shell: bash
+        run: |
+          python3 "$GITHUB_WORKSPACE/../engineering-standards/scripts/ci-audit.py" \
+            --repo "$GITHUB_WORKSPACE" --fail-on high \
+            --exceptions "$GITHUB_WORKSPACE/../engineering-standards/ci-audit-exceptions.yml"

@@ -17,19 +17,18 @@ concurrency:
 
 jobs:
   quality:
-    # Estate Forgejo kit (ADR-0035/0036): image-baked toolchain,
-    # gate-depth slices, sibling clones. Runner label kit-rust =
-    # estate image runner (hosting01-kit).
-    uses: wyatt_admin/engineering-standards/.forgejo/workflows/rust-kit.yml@kit-fj-v2
+    # Same-repo VENDORED kit (.forgejo/workflows/rust-kit.yml):
+    # forgejo 17 cross-repo reusable calls drop `inputs` (runner/
+    # siblings/steps silently default — observed live), so the kit
+    # file is vendored byte-identical from kit-fj-v2 and drift-checked
+    # by scripts/check-kit-sync.sh (upstream pin = kit-fj-v2).
+    uses: ./.forgejo/workflows/rust-kit.yml
     with:
       tier: b
       all-features: true
       loom: false
       miri: false
       depth: auto
-      # forgejo 17 cross-repo inputs quirk (pilot ADR-0036 cohort
-      # notes): pass BOTH the runner alias and the raw runs-on label,
-      # else jobs resolve with empty runs_on and never dispatch.
       runner: kit-rust
       runs-on: kit-rust
       # ADR-0005: process surfaces (xtask runner, CLI main) are excluded
