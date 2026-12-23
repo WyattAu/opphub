@@ -245,6 +245,37 @@ mod tests {
         assert_eq!(weekday_monday0(mon), 0);
     }
 
+    /// Real-world deadline-string corpus (roadmap #36): the formats
+    /// UK careers sources actually emit, plus the noise that must
+    /// parse to `None`.
+    #[test]
+    fn date_corpus_covers_real_world_formats() {
+        let want = |y: i64, m: u32, d: u32| Some(cd(y, m, d));
+        let cases: &[(&str, Option<CivilDate>)] = &[
+            ("2027-01-15", want(2027, 1, 15)),
+            ("2027-1-5", want(2027, 1, 5)), // unpadded
+            ("15/01/2027", want(2027, 1, 15)),
+            ("1/9/2027", want(2027, 9, 1)), // UK day-first, unpadded
+            ("15 January 2027", want(2027, 1, 15)),
+            ("15 Jan 2027", want(2027, 1, 15)),
+            ("1 Sep 2027", want(2027, 9, 1)),
+            ("January 15, 2027", want(2027, 1, 15)),
+            ("Jan 15 2027", want(2027, 1, 15)),
+            ("31 Dec 2027", want(2027, 12, 31)),
+            ("Sept 30 2027", want(2027, 9, 30)), // Sept abbreviation
+            // Noise: must NOT parse (TBC/rolling pages are common).
+            ("TBC", None),
+            ("Rolling", None),
+            ("See website", None),
+            ("", None),
+            ("31/02/2027", None), // impossible day
+            ("13/13/2027", None), // impossible month
+        ];
+        for (text, expected) in cases {
+            assert_eq!(parse_date_text(text), *expected, "case: {text:?}");
+        }
+    }
+
     #[test]
     fn ymd_round_trips_through_civil_date() {
         let d = cd(2027, 2, 28);

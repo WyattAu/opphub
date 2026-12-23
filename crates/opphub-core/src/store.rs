@@ -78,14 +78,18 @@ impl Store {
     }
 
     /// Merge scraped records. A record is new when its identity is
-    /// unseen; otherwise it replaces the stored one only when its
-    /// `seen_on` is not older (last-writer-wins, deterministic).
+    /// unseen; otherwise the stored one is updated in place — content
+    /// fields last-writer-wins, but the **id stays the first-seen
+    /// one** so ICS UIDs and cross-run references stay stable across
+    /// rescrapes (a re-run must never churn calendar event ids).
+    /// Deterministic and idempotent: merging the same records any
+    /// number of times converges to the same bytes (REQ-OPP-004/034).
     pub fn merge(&mut self, incoming: impl IntoIterator<Item = Opportunity>) -> MergeStats {
         let mut stats = MergeStats {
             added: 0,
             updated: 0,
         };
-        for opp in incoming {
+        for mut opp in incoming {
             let key = identity_key(opp.kind, &opp.url);
             match self.items.get(&key) {
                 None => {
@@ -94,6 +98,7 @@ impl Store {
                 }
                 Some(existing) => {
                     if opp.seen_on >= existing.seen_on {
+                        opp.id = existing.id; // stable id: first-seen wins
                         stats.updated += 1;
                         self.items.insert(key, opp);
                     }
@@ -274,5 +279,93 @@ mod tests {
         std::fs::write(&p, b"not json at all").unwrap();
         let store = Store::load(dir.path()).unwrap();
         assert!(store.is_empty());
+    }
+
+    /// Metamorphic property (roadmap #39): ingest ORDER is invisible —
+    /// the same records merged in any order serialize to identical
+    /// bytes (identity-keyed BTreeMap + sorted payloads).
+    #[test]
+    fn ingest_order_is_invisible() {
+        let build = |order: [(usize, usize); 3]| {
+            let urls = [
+                ("https://a.example/1", Kind::Job),
+                ("https://b.example/2", Kind::Internship),
+                ("https://c.example/3", Kind::Hackathon),
+            ];
+            let mut store = Store::new();
+            store.merge(order.map(|(url_idx, n)| {
+                mk(
+                    urls[url_idx].1,
+                    urls[url_idx].0,
+                    u128::try_from(n).unwrap_or_default(),
+                )
+            }));
+            store
+        };
+        let a = build([(0, 1), (1, 2), (2, 3)]);
+        let b = build([(2, 3), (0, 1), (1, 2)]);
+        assert_eq!(a, b); // same contents
+        let da = tempfile::tempdir().map_err(|_| ()).unwrap();
+        let db = tempfile::tempdir().map_err(|_| ()).unwrap();
+        a.save(da.path(), "2026-12-22T00:00:00Z").unwrap();
+        b.save(db.path(), "2026-12-22T00:00:00Z").unwrap();
+        let ba = std::fs::read(Store::state_path(da.path())).unwrap();
+        let bb = std::fs::read(Store::state_path(db.path())).unwrap();
+        assert_eq!(ba, bb); // identical bytes from different orders
+    }
+
+    /// Idempotent scrape (roadmap #34): scraping the same postings
+    /// twice leaves the persisted state byte-identical — a re-run is
+    /// never a data change. Ids differ between runs (uuid per ingest);
+    /// identity is kind+url, so re-runs collapse cleanly.
+    #[test]
+    fn scrape_twice_is_byte_identical() {
+        let mk = |url: &str, n: u128| Opportunity {
+            id: OpportunityId::new(typedids::uuid::Uuid::from_u128(n)),
+            kind: Kind::Job,
+            title: "Same role, fresh sighting".to_string(),
+            org: None,
+            url: url.to_string(),
+            location: None,
+            description: None,
+            tags: BTreeSet::default(),
+            opens_on: None,
+            closes_on: None,
+            starts_on: None,
+            source_id: "i".to_string(),
+            seen_on: ymd_of(2026, 12, 22),
+        };
+        let dir = tempfile::tempdir().map_err(|_| ()).unwrap();
+        let mut store = Store::new();
+        store.merge([mk("https://ex/1", 1), mk("https://ex/2", 2)]);
+        store.save(dir.path(), "2026-12-22T00:00:00Z").unwrap();
+        let first = std::fs::read(Store::state_path(dir.path())).unwrap();
+        // Second run sees the same postings (new ids — merge keeps
+        // the first-seen id stable, so bytes do not churn).
+        let mut again = Store::new();
+        again.merge([mk("https://ex/1", 3), mk("https://ex/2", 4)]);
+        store.merge(again.iter().cloned());
+        store.save(dir.path(), "2026-12-22T00:00:00Z").unwrap();
+        let second = std::fs::read(Store::state_path(dir.path())).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(store.len(), 2);
+    }
+
+    fn mk(kind: Kind, url: &str, n: u128) -> Opportunity {
+        Opportunity {
+            id: OpportunityId::new(typedids::uuid::Uuid::from_u128(n)),
+            kind,
+            title: format!("Role {n}"),
+            org: None,
+            url: url.to_string(),
+            location: None,
+            description: None,
+            tags: BTreeSet::default(),
+            opens_on: None,
+            closes_on: Some(ymd_of(2027, 3, 1)),
+            starts_on: None,
+            source_id: "m".to_string(),
+            seen_on: ymd_of(2026, 12, 22),
+        }
     }
 }

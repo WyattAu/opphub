@@ -171,7 +171,9 @@ pub fn normalize_url(raw: &str) -> String {
     parsed.set_fragment(None);
     // Filter tracking params: read, filter, clear, re-extend (the
     // serializer API is append-only, so filtering goes through an
-    // intermediate list). REQ-OPP-004.
+    // intermediate list). An emptied query must be REMOVED, not left
+    // as an empty "?" — otherwise `…/v/1?utm=x` would never collapse
+    // with `…/v/1` (REQ-OPP-004 regression caught by the corpus test).
     let kept: Vec<(String, String)> = parsed
         .query_pairs()
         .filter(|(k, _)| {
@@ -182,7 +184,20 @@ pub fn normalize_url(raw: &str) -> String {
         })
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
-    parsed.query_pairs_mut().clear().extend_pairs(kept);
+    if kept.is_empty() {
+        parsed.set_query(None);
+    } else {
+        parsed.query_pairs_mut().clear().extend_pairs(kept);
+    }
+    // Trailing slash: `…/v/1` and `…/v/1/` are the same posting on
+    // every careers site (RFC-legal distinct URLs, wasteful distinct
+    // identities). Root path "/" is left alone.
+    {
+        let path = parsed.path().to_string();
+        if path.len() > 1 && path.ends_with('/') {
+            parsed.set_path(path.trim_end_matches('/'));
+        }
+    }
     parsed.to_string()
 }
 
@@ -245,6 +260,63 @@ mod tests {
     fn identity_is_total_on_garbage_urls() {
         let k = identity_key(Kind::Job, "   not a url   ");
         assert!(k.starts_with("job|not a url"));
+    }
+
+    /// Dedupe regression corpus (roadmap #35): pairs that MUST
+    /// collapse to one identity, and pairs that MUST stay distinct.
+    #[test]
+    fn dedupe_corpus() {
+        let collapse = [
+            (
+                "https://jobs.example.com/v/1?utm_source=twitter",
+                "https://jobs.example.com/v/1",
+            ),
+            (
+                "HTTPS://JOBS.EXAMPLE.COM/v/1#top",
+                "https://jobs.example.com/v/1",
+            ),
+            (
+                "https://jobs.example.com/v/1?fbclid=abc",
+                "https://jobs.example.com/v/1?ref=x",
+            ),
+            (
+                "https://jobs.example.com/v/1",
+                "https://jobs.example.com/v/1/",
+            ),
+        ];
+        for (a, b) in collapse {
+            assert_eq!(
+                identity_key(Kind::Job, a),
+                identity_key(Kind::Job, b),
+                "must collapse: {a} vs {b}"
+            );
+        }
+        let distinct = [
+            (
+                "https://jobs.example.com/v/1",
+                "https://jobs.example.com/v/2",
+            ),
+            (
+                "https://jobs.example.com/v/1?id=1",
+                "https://jobs.example.com/v/1?id=2",
+            ),
+            (
+                "https://jobs.example.com/v/1",
+                "https://other.example.com/v/1",
+            ),
+        ];
+        for (a, b) in distinct {
+            assert_ne!(
+                identity_key(Kind::Job, a),
+                identity_key(Kind::Job, b),
+                "must stay distinct: {a} vs {b}"
+            );
+        }
+        // Kind separates: same URL, different family.
+        assert_ne!(
+            identity_key(Kind::Job, "https://x/1"),
+            identity_key(Kind::Internship, "https://x/1")
+        );
     }
 
     #[test]
