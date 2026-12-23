@@ -216,10 +216,6 @@ on:
         required: false
         default: ""
         type: string
-    secrets:
-      ESTATE_TOKEN:
-        description: "PAT with read access to private estate siblings (only needed when an estate-siblings entry is private)"
-        required: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -250,6 +246,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -266,11 +263,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -323,6 +325,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -339,11 +342,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -414,6 +422,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -430,11 +439,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -512,6 +526,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -528,11 +543,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -564,6 +584,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -580,11 +601,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -633,6 +659,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # The layer checker runs cargo metadata over the manifest, which
@@ -644,11 +671,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -685,6 +717,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -701,11 +734,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -739,6 +777,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -755,11 +794,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -873,6 +917,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -889,11 +934,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
@@ -1252,6 +1302,7 @@ jobs:
         env:
           ESTATE_SIBLINGS: ${{ inputs.estate-siblings }}
           ESTATE_TOKEN: ${{ secrets.ESTATE_TOKEN }}
+          FORGEJO_SIBLING_URL: http://192.168.0.136:3000/wyatt_admin
         shell: bash
         run: |
           # Self-hosted runners launched as systemd services carry no
@@ -1268,11 +1319,16 @@ jobs:
           if [ -n "${ESTATE_TOKEN:-}" ]; then
             GH_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$ESTATE_TOKEN" | base64 -w0)")
           fi
+          # Forgejo-native sibling source (opphub vendored adaptation):
+          # estate kits live PUBLIC on the self-hosted instance, so no
+          # token is needed and the private-GitHub + ESTATE_TOKEN path
+          # (unsupported on forgejo 17 workflow_call) is bypassed.
+          base="${FORGEJO_SIBLING_URL:-https://github.com/WyattAu}"
           for sibling in $ESTATE_SIBLINGS; do
             # Self-hosted workspaces persist between runs; a stale
             # checkout from a failed job must not block the clone.
             rm -rf "$GITHUB_WORKSPACE/../$sibling"
-            git "${GH_AUTH[@]}" clone --depth 1 "https://github.com/WyattAu/$sibling" "$GITHUB_WORKSPACE/../$sibling"
+            git "${GH_AUTH[@]}" clone --depth 1 "$base/$sibling" "$GITHUB_WORKSPACE/../$sibling"
           done
       - name: checkout (plain git)
         shell: bash
