@@ -283,7 +283,7 @@ mod tests {
 
     /// Metamorphic property (roadmap #39): ingest ORDER is invisible —
     /// the same records merged in any order serialize to identical
-    /// bytes (identity-keyed BTreeMap + sorted payloads).
+    /// bytes (identity-keyed `BTreeMap` + sorted payloads).
     #[test]
     fn ingest_order_is_invisible() {
         let build = |order: [(usize, usize); 3]| {

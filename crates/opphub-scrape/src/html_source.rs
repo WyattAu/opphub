@@ -251,7 +251,7 @@ mod tests {
             .unwrap();
         assert_eq!(report.skipped, 1); // empty title
         assert_eq!(report.items.len(), 1);
-        assert!(report.notes.is_empty()); // healthy page: no alarms
+        assert_eq!(report.notes, [] as [String; 0]); // healthy page: no alarms
         let opp = &report.items[0];
         assert_eq!(opp.title, "Spring & Code"); // entity unescaped by html5ever
         assert_eq!(opp.url, "https://uni.example/hacks/spring-code");
@@ -292,7 +292,7 @@ mod tests {
                 &mut counter(),
             )
             .unwrap();
-        assert!(report.items.is_empty());
+        assert_eq!(report.items, [] as [opphub_core::model::Opportunity; 0]);
         assert!(
             report.notes.iter().any(|n| n.contains("matched 0 nodes")),
             "notes: {:?}",

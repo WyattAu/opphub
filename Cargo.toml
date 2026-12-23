@@ -32,7 +32,6 @@ multiple_crate_versions = "allow"
 # Internal deps carry explicit versions: workspace path + version keeps
 # cargo-deny's wildcard check green and makes crates.io publishing work.
 opphub-core = { path = "crates/opphub-core", version = "0.1.0" }
-opphub-cli = { path = "crates/opphub-cli", version = "0.1.0" }
 opphub-scrape = { path = "crates/opphub-scrape", version = "0.1.0" }
 opphub-rank = { path = "crates/opphub-rank", version = "0.1.0" }
 opphub-timetable = { path = "crates/opphub-timetable", version = "0.1.0" }

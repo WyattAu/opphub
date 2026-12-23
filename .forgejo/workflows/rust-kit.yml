@@ -216,6 +216,11 @@ on:
         required: false
         default: ""
         type: string
+      bench:
+        description: "Run the bench lane explicitly (otherwise depth=deep only)"
+        required: false
+        default: false
+        type: boolean
 
 env:
   CARGO_TERM_COLOR: always
@@ -1171,6 +1176,7 @@ jobs:
           fi
 
   wasm:
+    if: ${{ inputs.wasm }}
     runs-on: ${{ inputs.runner || inputs.runs-on || vars.RUNNER_LABELS || 'ubuntu-latest' }}
     timeout-minutes: 60
     # advisory lane: the tier contract is the core matrix
@@ -1228,6 +1234,7 @@ jobs:
         run: cargo test --locked --target wasm32-wasip1 --no-default-features $PKG_FLAG $EXCLUDE_FLAG
 
   wasm-targets:
+    if: ${{ inputs.wasm }}
     # io-lanes wasm lane, build proof: both wasm targets must COMPILE (the
     # wasm job above only checks). Advisory for its first loop (AGENTS.md
     # rule 3). BUILD-ONLY unless wasm-test is on and the caller has a WASI
@@ -1373,6 +1380,7 @@ jobs:
         run: cargo check --locked --target thumbv7em-none-eabihf --no-default-features $PKG_FLAG $EXCLUDE_FLAG
 
   bench:
+    if: ${{ inputs.depth == 'deep' || inputs.bench }}
     runs-on: ${{ inputs.bench-runner || vars.RUNNER_LABELS || 'ubuntu-latest' }}
     timeout-minutes: 60
     # advisory lane: the tier contract is the core matrix
