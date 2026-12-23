@@ -8,6 +8,29 @@ use crate::transport::Fetcher;
 use opphub_core::date::Ymd;
 use opphub_core::model::{Opportunity, OpportunityId};
 
+/// What one adapter made of a body: records plus the *structural*
+/// signals (REQ-OPP-010) — skips, quarantines, and drift notes.
+/// Notes are exceptions only: a healthy scrape produces none.
+#[derive(Debug, Clone, Default)]
+pub struct ParseReport {
+    /// Parsed, sane records.
+    pub items: Vec<Opportunity>,
+    /// Items skipped for missing title/url.
+    pub skipped: usize,
+    /// Items dropped for impossible date orderings (REQ-OPP-011).
+    pub quarantined: usize,
+    /// Exception notes (drift alarms); empty on a healthy body.
+    pub notes: Vec<String>,
+}
+
+impl ParseReport {
+    /// Number of nodes/items the source matched, for drift denominators.
+    #[must_use]
+    pub fn matched(&self) -> usize {
+        self.items.len() + self.skipped + self.quarantined
+    }
+}
+
 /// One configured source; the TOML `type` tag picks the adapter
 /// (`type = "json"` / `type = "html"`).
 #[derive(Debug, Clone, Deserialize)]
@@ -39,6 +62,8 @@ impl SourceConfig {
     }
 
     /// Parse a fetched body into records. Pure — transport-free.
+    /// Reports structural drift and quarantines impossible date
+    /// orderings (REQ-OPP-010/011).
     ///
     /// # Errors
     ///
@@ -48,7 +73,7 @@ impl SourceConfig {
         body: &str,
         seen_on: Ymd,
         new_id: &mut dyn FnMut() -> OpportunityId,
-    ) -> Result<(Vec<Opportunity>, usize), crate::transport::ScrapeError> {
+    ) -> Result<ParseReport, crate::transport::ScrapeError> {
         match self {
             SourceConfig::Json(s) => s.parse_body(body, seen_on, new_id),
             SourceConfig::Html(s) => s.parse_body(body, seen_on, new_id),
@@ -67,6 +92,10 @@ pub struct SourceOutcome {
     pub items: Vec<Opportunity>,
     /// Items skipped for missing title/url (reporting, not errors).
     pub skipped: usize,
+    /// Items quarantined for impossible date orderings.
+    pub quarantined: usize,
+    /// Drift/exception notes (empty on healthy scrapes, REQ-OPP-010).
+    pub notes: Vec<String>,
     /// Why the source failed, when it failed.
     pub error: Option<String>,
 }
@@ -87,19 +116,25 @@ pub async fn scrape_all(
                 source_id,
                 items: Vec::new(),
                 skipped: 0,
+                quarantined: 0,
+                notes: Vec::new(),
                 error: Some(e.to_string()),
             },
             Ok(body) => match config.parse_body(&body, today, new_id) {
-                Ok((items, skipped)) => SourceOutcome {
+                Ok(report) => SourceOutcome {
                     source_id,
-                    items,
-                    skipped,
+                    items: report.items,
+                    skipped: report.skipped,
+                    quarantined: report.quarantined,
+                    notes: report.notes,
                     error: None,
                 },
                 Err(e) => SourceOutcome {
                     source_id,
                     items: Vec::new(),
                     skipped: 0,
+                    quarantined: 0,
+                    notes: Vec::new(),
                     error: Some(e.to_string()),
                 },
             },

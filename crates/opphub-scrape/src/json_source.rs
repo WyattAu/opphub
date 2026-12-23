@@ -2,8 +2,9 @@
 
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::source::ParseReport;
 use crate::transport::ScrapeError;
 use opphub_core::date::{parse_date_text, Ymd};
 use opphub_core::model::{Kind, Opportunity, OpportunityId};
@@ -70,12 +71,77 @@ fn value_string(v: Option<&Value>) -> Option<String> {
     }
 }
 
+/// Structural drift of a JSON source against its config (REQ-OPP-010):
+/// fields the API grew that the config does not know, and configured
+/// paths the API stopped returning.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DriftReport {
+    /// Item key → number of items carrying it.
+    pub new_fields: BTreeMap<String, usize>,
+    /// Configured path → number of items where it is absent.
+    pub missing_paths: BTreeMap<String, usize>,
+}
+
+impl DriftReport {
+    /// Whether the source matches its config exactly.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.new_fields.is_empty() && self.missing_paths.is_empty()
+    }
+}
+
 impl JsonSource {
+    /// Compute structural drift of `items` against the configured
+    /// field paths (new top-level keys, absent configured paths).
+    #[must_use]
+    pub fn drift(&self, items: &[Value]) -> DriftReport {
+        let configured: Vec<&str> = [
+            Some(self.fields.title.as_str()),
+            Some(self.fields.url.as_str()),
+            self.fields.org.as_deref(),
+            self.fields.location.as_deref(),
+            self.fields.description.as_deref(),
+            self.fields.tags.as_deref(),
+            self.fields.opens_on.as_deref(),
+            self.fields.closes_on.as_deref(),
+            self.fields.starts_on.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let roots: BTreeSet<&str> = configured
+            .iter()
+            .filter_map(|p| p.split('.').next())
+            .collect();
+        let mut report = DriftReport::default();
+        for path in &configured {
+            let missing = items
+                .iter()
+                .filter(|item| get_path(item, path).is_none())
+                .count();
+            if missing > 0 {
+                report.missing_paths.insert((*path).to_string(), missing);
+            }
+        }
+        for item in items {
+            if let Some(map) = item.as_object() {
+                for key in map.keys() {
+                    if !roots.contains(key.as_str()) {
+                        *report.new_fields.entry(key.clone()).or_default() += 1;
+                    }
+                }
+            }
+        }
+        report
+    }
+
     /// Parse a fetched JSON body into normalized records.
     ///
     /// `new_id` supplies ingest identifiers (uuid v7 in production,
     /// deterministic counters in tests). Items missing title or URL
-    /// are skipped and counted, not fatal (REQ-OPP-008).
+    /// are skipped and counted; items with impossible date orderings
+    /// are quarantined; structural drift is reported, never fatal
+    /// (REQ-OPP-008/010/011).
     ///
     /// # Errors
     ///
@@ -85,7 +151,7 @@ impl JsonSource {
         body: &str,
         seen_on: Ymd,
         new_id: &mut dyn FnMut() -> OpportunityId,
-    ) -> Result<(Vec<Opportunity>, usize), ScrapeError> {
+    ) -> Result<ParseReport, ScrapeError> {
         let root: Value = serde_json::from_str(body)
             .map_err(|e| ScrapeError::Json(format!("{}: {e}", self.id)))?;
         let container = match &self.item_path {
@@ -99,8 +165,10 @@ impl JsonSource {
                 self.item_path.as_deref().unwrap_or("(root)")
             ))
         })?;
+        let drift = self.drift(items);
         let mut out = Vec::new();
         let mut skipped = 0usize;
+        let mut quarantined = 0usize;
         for item in items {
             let Some(title) = value_string(get_path(item, &self.fields.title)) else {
                 skipped += 1;
@@ -128,7 +196,7 @@ impl JsonSource {
                     .and_then(|p| value_string(get_path(item, p)))
                     .and_then(|s| parse_date_text(&s).map(Ymd::from))
             };
-            out.push(Opportunity {
+            let opp = Opportunity {
                 id: new_id(),
                 kind: self.kind,
                 title: title.trim().to_string(),
@@ -155,9 +223,32 @@ impl JsonSource {
                 starts_on: date(&self.fields.starts_on),
                 source_id: self.id.clone(),
                 seen_on,
-            });
+            };
+            if opp.dates_sane() {
+                out.push(opp);
+            } else {
+                quarantined += 1;
+            }
         }
-        Ok((out, skipped))
+        // Drift notes: exceptions only, with denominators (REQ-OPP-010).
+        let mut notes = Vec::new();
+        let total = items.len();
+        for (field, count) in &drift.new_fields {
+            notes.push(format!(
+                "drift: new field {field:?} on {count}/{total} items"
+            ));
+        }
+        for (path, count) in &drift.missing_paths {
+            notes.push(format!(
+                "drift: configured path {path:?} absent on {count}/{total} items"
+            ));
+        }
+        Ok(ParseReport {
+            items: out,
+            skipped,
+            quarantined,
+            notes,
+        })
     }
 }
 
@@ -216,7 +307,7 @@ mod tests {
              "startDate":"1 September 2027"},
             {"title":"No URL intern"}
         ]}"#;
-        let (items, skipped) = source(Some("jobs"))
+        let report = source(Some("jobs"))
             .parse_body(
                 body,
                 Ymd {
@@ -227,9 +318,18 @@ mod tests {
                 &mut counter(),
             )
             .unwrap();
-        assert_eq!(skipped, 1);
-        assert_eq!(items.len(), 1);
-        let opp = &items[0];
+        assert_eq!(report.skipped, 1);
+        assert_eq!(report.items.len(), 1);
+        // One item lacks applyUrl: required-path drift is expected here.
+        assert!(
+            report
+                .notes
+                .iter()
+                .any(|n| n.contains("\"applyUrl\"") && n.contains("absent on 1/2")),
+            "notes: {:?}",
+            report.notes
+        );
+        let opp = &report.items[0];
         assert_eq!(opp.org.as_deref(), Some("Acme"));
         assert!(opp.tags.contains("systems"));
         assert_eq!(
@@ -265,5 +365,67 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.to_string().contains("not a JSON array"));
+    }
+
+    #[test]
+    fn drift_reports_new_fields_and_missing_paths() {
+        let body = r#"{"jobs":[{"title":"T","applyUrl":"https://x/1","salary":"30k"}]}"#;
+        let report = source(Some("jobs"))
+            .parse_body(
+                body,
+                Ymd {
+                    year: 2026,
+                    month: 12,
+                    day: 22,
+                },
+                &mut counter(),
+            )
+            .unwrap();
+        assert!(
+            report
+                .notes
+                .iter()
+                .any(|n| n.contains("new field \"salary\"") && n.contains("1/1")),
+            "notes: {:?}",
+            report.notes
+        );
+        assert!(
+            report
+                .notes
+                .iter()
+                .any(|n| n.contains("closingDate") && n.contains("absent on 1/1")),
+            "notes: {:?}",
+            report.notes
+        );
+        let d = source(Some("jobs")).drift(&[serde_json::json!(
+            {"title": "T", "applyUrl": "u", "salary": "30k"}
+        )]);
+        assert_eq!(d.new_fields.get("salary"), Some(&1));
+        assert!(d.missing_paths.contains_key("employer.name"));
+    }
+
+    #[test]
+    fn impossible_dates_are_quarantined_never_stored() {
+        let mut src = source(Some("jobs"));
+        src.fields.opens_on = Some("opensDate".to_string());
+        src.fields.closes_on = Some("closesDate".to_string());
+        let body = r#"{"jobs":[
+            {"title":"Backwards","applyUrl":"https://x/9","opensDate":"2027-01-01","closesDate":"2026-06-01"},
+            {"title":"Sane","applyUrl":"https://x/10","opensDate":"2026-12-01","closesDate":"2027-01-01"}
+        ]}"#;
+        let report = src
+            .parse_body(
+                body,
+                Ymd {
+                    year: 2026,
+                    month: 12,
+                    day: 22,
+                },
+                &mut counter(),
+            )
+            .unwrap();
+        assert_eq!(report.quarantined, 1);
+        assert_eq!(report.items.len(), 1);
+        assert_eq!(report.items[0].title, "Sane");
     }
 }

@@ -3,6 +3,7 @@
 use serde::Deserialize;
 use url::Url;
 
+use crate::source::ParseReport;
 use crate::transport::ScrapeError;
 use opphub_core::date::{parse_date_text, Ymd};
 use opphub_core::model::{Kind, Opportunity, OpportunityId};
@@ -61,8 +62,9 @@ fn selector(s: &str) -> Result<scraper::Selector, ScrapeError> {
 impl HtmlSource {
     /// Parse a fetched HTML page into normalized records.
     /// `new_id` supplies ingest identifiers. Items without a title or
-    /// a usable link are skipped and counted, not fatal
-    /// (REQ-OPP-008).
+    /// a usable link are skipped and counted; items with impossible
+    /// date orderings are quarantined; selector hit-rate collapse is
+    /// alarmed as a drift note (REQ-OPP-008/010/011).
     ///
     /// # Errors
     ///
@@ -72,7 +74,7 @@ impl HtmlSource {
         body: &str,
         seen_on: Ymd,
         new_id: &mut dyn FnMut() -> OpportunityId,
-    ) -> Result<(Vec<Opportunity>, usize), ScrapeError> {
+    ) -> Result<ParseReport, ScrapeError> {
         let item_sel = selector(&self.item_selector)?;
         let field_sel = |s: &Option<String>| -> Result<Option<scraper::Selector>, ScrapeError> {
             s.as_deref().map(selector).transpose()
@@ -89,8 +91,10 @@ impl HtmlSource {
         let base = Url::parse(&self.url)
             .map_err(|e| ScrapeError::Config(format!("{}: source url: {e}", self.id)))?;
         let doc = scraper::Html::parse_document(body);
+        let matched = doc.select(&item_sel).count();
         let mut out = Vec::new();
         let mut skipped = 0usize;
+        let mut quarantined = 0usize;
         for item in doc.select(&item_sel) {
             let Some(heading) = item.select(&title_sel).next() else {
                 skipped += 1;
@@ -131,7 +135,7 @@ impl HtmlSource {
                     .and_then(|t| parse_date_text(&t))
                     .map(Ymd::from)
             };
-            out.push(Opportunity {
+            let opp = Opportunity {
                 id: new_id(),
                 kind: self.kind,
                 title,
@@ -145,9 +149,31 @@ impl HtmlSource {
                 starts_on: date(&starts_sel),
                 source_id: self.id.clone(),
                 seen_on,
-            });
+            };
+            if opp.dates_sane() {
+                out.push(opp);
+            } else {
+                quarantined += 1;
+            }
         }
-        Ok((out, skipped))
+        // Selector drift alarms: exceptions only (REQ-OPP-010/027).
+        let mut notes = Vec::new();
+        if matched == 0 {
+            notes.push(format!(
+                "drift: item selector {:?} matched 0 nodes (redesign?)",
+                self.item_selector
+            ));
+        } else if out.is_empty() {
+            notes.push(format!(
+                "drift: selector produced 0 records from {matched} matched nodes"
+            ));
+        }
+        Ok(ParseReport {
+            items: out,
+            skipped,
+            quarantined,
+            notes,
+        })
     }
 }
 
@@ -205,7 +231,7 @@ mod tests {
 
     #[test]
     fn items_parse_entities_links_and_dates() {
-        let (items, skipped) = source()
+        let report = source()
             .parse_body(
                 PAGE,
                 Ymd {
@@ -216,9 +242,10 @@ mod tests {
                 &mut counter(),
             )
             .unwrap();
-        assert_eq!(skipped, 1); // empty title
-        assert_eq!(items.len(), 1);
-        let opp = &items[0];
+        assert_eq!(report.skipped, 1); // empty title
+        assert_eq!(report.items.len(), 1);
+        assert!(report.notes.is_empty()); // healthy page: no alarms
+        let opp = &report.items[0];
         assert_eq!(opp.title, "Spring & Code"); // entity unescaped by html5ever
         assert_eq!(opp.url, "https://uni.example/hacks/spring-code");
         assert_eq!(opp.org.as_deref(), Some("CS Society"));
@@ -242,5 +269,27 @@ mod tests {
             )
             .unwrap_err();
         assert!(matches!(err, ScrapeError::Selector(_)));
+    }
+
+    #[test]
+    fn selector_collapse_alarms_drift() {
+        let redesigned = r#"<html><body><div class="redesign">no articles</div></body></html>"#;
+        let report = source()
+            .parse_body(
+                redesigned,
+                Ymd {
+                    year: 2026,
+                    month: 12,
+                    day: 22,
+                },
+                &mut counter(),
+            )
+            .unwrap();
+        assert!(report.items.is_empty());
+        assert!(
+            report.notes.iter().any(|n| n.contains("matched 0 nodes")),
+            "notes: {:?}",
+            report.notes
+        );
     }
 }

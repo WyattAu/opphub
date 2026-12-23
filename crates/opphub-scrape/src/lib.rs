@@ -16,6 +16,6 @@ pub mod source;
 pub mod transport;
 
 pub use html_source::HtmlSource;
-pub use json_source::JsonSource;
-pub use source::{scrape_all, SourceConfig, SourceOutcome};
+pub use json_source::{DriftReport, JsonSource};
+pub use source::{scrape_all, ParseReport, SourceConfig, SourceOutcome};
 pub use transport::{FetchKitFetcher, Fetcher, MockFetcher, ScrapeError};

@@ -136,6 +136,19 @@ impl Opportunity {
     pub fn seen(&self) -> Option<CivilDate> {
         CivilDate::try_from(self.seen_on).ok()
     }
+
+    /// Domain date sanity (REQ-OPP-011): when both `opens_on` and
+    /// `closes_on` are known, closing before opening is impossible —
+    /// such records are quarantined by adapters, never stored. Expired
+    /// deadlines are *not* insane (they rank at zero); only impossible
+    /// orderings are.
+    #[must_use]
+    pub fn dates_sane(&self) -> bool {
+        match (self.opens(), self.closes()) {
+            (Some(opens), Some(closes)) => closes.to_days() >= opens.to_days(),
+            _ => true,
+        }
+    }
 }
 
 /// Stable identity for dedupe: `"<kind>|<normalized-url>"` (REQ-OPP-004).
@@ -199,6 +212,7 @@ mod tests {
         clippy::indexing_slicing
     )]
     use super::*;
+    use crate::store::ymd_of;
 
     #[test]
     fn all_kinds_are_documented_and_named() {
@@ -231,5 +245,34 @@ mod tests {
     fn identity_is_total_on_garbage_urls() {
         let k = identity_key(Kind::Job, "   not a url   ");
         assert!(k.starts_with("job|not a url"));
+    }
+
+    #[test]
+    fn dates_sane_rejects_only_impossible_orderings() {
+        fn bare(opens: Option<Ymd>, closes: Option<Ymd>) -> Opportunity {
+            Opportunity {
+                id: OpportunityId::new(typedids::uuid::Uuid::from_u128(9)),
+                kind: Kind::Job,
+                title: "X".to_string(),
+                org: None,
+                url: "https://x/9".to_string(),
+                location: None,
+                description: None,
+                tags: BTreeSet::default(),
+                opens_on: opens,
+                closes_on: closes,
+                starts_on: None,
+                source_id: "t".to_string(),
+                seen_on: Ymd {
+                    year: 2026,
+                    month: 12,
+                    day: 22,
+                },
+            }
+        }
+        assert!(bare(None, None).dates_sane()); // no dates: sane
+        assert!(bare(Some(ymd_of(2027, 1, 1)), Some(ymd_of(2027, 2, 1))).dates_sane());
+        assert!(!bare(Some(ymd_of(2027, 1, 1)), Some(ymd_of(2026, 1, 1))).dates_sane());
+        assert!(bare(None, Some(ymd_of(2026, 1, 1))).dates_sane()); // expired-only: sane
     }
 }

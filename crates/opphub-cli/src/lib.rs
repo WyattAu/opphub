@@ -209,14 +209,20 @@ async fn scrape_cmd(
     let mut total_new = 0usize;
     let mut total_updated = 0usize;
     for outcome in &outcomes {
-        match &outcome.error {
-            Some(err) => lines.push(format!("  {} FAILED: {err}", outcome.source_id)),
-            None => lines.push(format!(
-                "  {} ok: {} items ({} skipped)",
+        if let Some(err) = &outcome.error {
+            lines.push(format!("  {} FAILED: {err}", outcome.source_id));
+        } else {
+            lines.push(format!(
+                "  {} ok: {} items ({} skipped, {} quarantined)",
                 outcome.source_id,
                 outcome.items.len(),
-                outcome.skipped
-            )),
+                outcome.skipped,
+                outcome.quarantined
+            ));
+            // Drift notes are exceptions: print them loudly.
+            for note in &outcome.notes {
+                lines.push(format!("    {note}"));
+            }
         }
         let stats = store.merge(outcome.items.iter().cloned());
         total_new += stats.added;
