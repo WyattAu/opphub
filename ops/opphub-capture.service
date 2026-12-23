@@ -1,0 +1,13 @@
+[Unit]
+Description=opphub fixture capture (pairs with opphub-capture.timer)
+
+[Service]
+Type=oneshot
+# Adjust the checkout path per host (fleet: ~/dev/src/github.com/WyattAu/opphub).
+WorkingDirectory=/home/wyatt/dev/src/github.com/WyattAu/opphub
+# Sources with credentials read them from this file's environment
+# (ADR-0015: keys live in env, never in the repo).
+EnvironmentFile=-%h/.config/opphub/capture.env
+ExecStart=/home/wyatt/dev/src/github.com/WyattAu/opphub/scripts/capture-fixtures.sh
+# Captures are advisory: failure alerts, never blocks anything.
+SuccessExitStatus=0

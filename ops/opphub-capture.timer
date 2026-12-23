@@ -1,0 +1,13 @@
+[Unit]
+Description=opphub fixture capture (redesign canary — roadmap #27)
+# Captures raw source bodies so selector/JSON drift is visible in git
+# diff before users ever see a broken scrape. Runs opphub's capture
+# script from the repo checkout on this host.
+
+[Timer]
+# Weekly is enough: drift detection, not freshness.
+OnCalendar=Mon 06:20
+Persistent=true
+
+[Install]
+WantedBy=timers.target

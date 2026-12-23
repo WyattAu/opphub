@@ -42,6 +42,11 @@ pub struct JsonSource {
     pub url: String,
     /// The kind every item from this source is.
     pub kind: Kind,
+    /// Request headers; values may reference the environment as
+    /// `${VAR}` (expanded at scrape time — ADR-0015). Never logged,
+    /// never stored in state.
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
     /// Dot-path to the items array; absent means the root *is* the
     /// array.
     pub item_path: Option<String>,
@@ -268,6 +273,7 @@ mod tests {
             id: "acme".to_string(),
             url: "https://acme.example/api".to_string(),
             kind: Kind::Internship,
+            headers: BTreeMap::new(),
             item_path: item_path.map(String::from),
             fields: JsonFieldPaths {
                 title: "title".to_string(),

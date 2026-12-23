@@ -21,7 +21,7 @@ HTML fetched from configured public sources are hostile-by-default input.
 | # | Threat | Category | Surface | Mitigation | Verifying check |
 |---|--------|----------|---------|------------|-----------------|
 | T1 | Malicious/typo-squatted action pinned in workflows | Elevation | `.github/workflows/*` | Pin actions by tag + dependabot weekly; document review | dependabot.yml present |
-| T2 | Secret leakage through example env files | Info disclosure | `.env.example` | Examples carry placeholder values only; gitleaks hook | pre-commit config |
+| T2 | Secret leakage through config, env examples, or logs | Info disclosure | `sources.toml` headers, `.env.example` | Credentials expand from the environment (`${VAR}`, ADR-0015); expansion errors name variables only; values never logged or stored | `expand_headers` tests; gitleaks hook; scrape summary prints header names, never values |
 | T3 | Workflow injection via untrusted input in `run:` blocks | Elevation | CI | No interpolated PR titles/branch names in shell; scripted steps only | review checklist |
 | T4 | Drift between local and CI gates (false confidence) | Repudiation | Makefile vs ci.yml | Contract REQ-T-001: CI mirrors `make ci` | `scripts/check-contract.sh` |
 | T5 | Over-privileged GITHUB_TOKEN in workflows | Elevation | workflows | Explicit `permissions:` blocks on every workflow | grep gate in scripts/check-contract.sh |

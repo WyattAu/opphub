@@ -1,6 +1,7 @@
 //! Config-driven HTML source: CSS selectors over a fetched page.
 
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use url::Url;
 
 use crate::source::ParseReport;
@@ -41,6 +42,11 @@ pub struct HtmlSource {
     pub url: String,
     /// The kind every item from this source is.
     pub kind: Kind,
+    /// Request headers; values may reference the environment as
+    /// `${VAR}` (expanded at scrape time — ADR-0015). Never logged,
+    /// never stored in state.
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
     /// Selector matching each listing item.
     pub item_selector: String,
     /// Field selectors inside one item.
@@ -201,6 +207,7 @@ mod tests {
             id: "uni-hacks".to_string(),
             url: "https://uni.example/hacks".to_string(),
             kind: Kind::Hackathon,
+            headers: BTreeMap::new(),
             item_selector: "article.event".to_string(),
             fields: HtmlFieldSelectors {
                 title: "h2".to_string(),
