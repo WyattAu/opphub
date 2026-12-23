@@ -27,7 +27,11 @@ jobs:
       loom: false
       miri: false
       depth: auto
+      # forgejo 17 cross-repo inputs quirk (pilot ADR-0036 cohort
+      # notes): pass BOTH the runner alias and the raw runs-on label,
+      # else jobs resolve with empty runs_on and never dispatch.
       runner: kit-rust
+      runs-on: kit-rust
       # ADR-0005: process surfaces (xtask runner, CLI main) are excluded
       # from the line gate; the lib surface stays at >=80% (ADR-0009).
       coverage-ignore-regex: xtask/src|opphub-cli/src/main.rs
