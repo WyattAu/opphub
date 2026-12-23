@@ -56,9 +56,9 @@ vocabulary: `proposed` (this doc) → `adopted` (an ADR exists) → `built`.
 | 31 | Body size caps | 2 MiB cap + content sniff in fetcher (THREAT T6) | proposed |
 | 32 | State migration runbook | envelope `ver` bump playbook + migration test | proposed |
 | 33 | Corruption drills | `chaos-kit` fault injection on write path | proposed |
-| 34 | Idempotent runs | `idempotency-kit`; scrape-twice = zero net change (property) | proposed |
-| 35 | Dedupe regression corpus | golden set of tricky URL pairs | proposed |
-| 36 | Date-string corpus | labeled real-world deadline formats | proposed |
+| 34 | Idempotent runs | `idempotency-kit`; scrape-twice = zero net change (property) | **built** |
+| 35 | Dedupe regression corpus | golden set of tricky URL pairs | **built** |
+| 36 | Date-string corpus | labeled real-world deadline formats | **built** |
 
 ## E. Rigor & formal verification
 
@@ -66,7 +66,7 @@ vocabulary: `proposed` (this doc) → `adopted` (an ADR exists) → `built`.
 |---|---|---|---|
 | 37 | Lean proof: deadline monotonicity | rankhub_app Glicko2 precedent; `#print axioms` in CI | proposed |
 | 38 | Kani harness: ICS folding | prove ≤75-octet + UTF-8 boundary for all inputs | proposed |
-| 39 | Metamorphic testing | order-independence + scrape-twice byte-identity | proposed |
+| 39 | Metamorphic testing | order-independence + scrape-twice byte-identity | **built** |
 | 40 | Mutation testing | `cargo-mutants` on scoring formulas | proposed |
 | 41 | Doc-tests as spec | DESIGN §4 formulas become doctests | proposed |
 | 42 | Explicit N/A declarations | miri/loom N/A recorded in measurement doc | proposed |
