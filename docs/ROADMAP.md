@@ -40,7 +40,7 @@ vocabulary: `proposed` (this doc) → `adopted` (an ADR exists) → `built`.
 | 20 | Politeness budget | per-host caps + robots.txt in fetcher middleware | proposed |
 | 21 | Conditional fetches | ETag/Last-Modified via `cachekit` | proposed |
 | 22 | Pagination | `paginate` for page-tokened APIs | proposed |
-| 23 | UK gov apprenticeship API | **blocked**: FAA API requires a subscription key (Azure APIM) — belongs to the authenticated-sources follow-up (env-expanded headers + key config); ADR-0011 scope note stands | blocked |
+| 23 | UK gov apprenticeship API | auth implemented (ADR-0015): config block + `FAA_API_KEY` env var is all that remains once an operator provisions a key | ready-pending-key |
 | 24 | University careers pages | HTML adapter; onboard 5–10 via fixture workflow | proposed |
 | 25 | LLM-assisted classification | `llm-kit`+`model-router`, gated by `eval-kit`; keywords first | proposed |
 | 26 | Raw-page provenance | content-addressed body archive (`cas-kit`); replayable scrapes | proposed |
@@ -49,7 +49,7 @@ vocabulary: `proposed` (this doc) → `adopted` (an ADR exists) → `built`.
 
 | # | Item | Mechanism | Status |
 |---|---|---|---|
-| 27 | Redesign canary | in-process selector hit-rate alarms **built**; nightly capture loop pending (needs scheduler) | partial |
+| 27 | Redesign canary | selector alarms + capture tooling (`capture-fixtures.sh`, `ops/opphub-capture.timer`) **built**; timer install on hosting01 pending (operator) | mostly built |
 | 28 | JSON drift log | tolerant reader records new/vanished fields | **built** |
 | 29 | Date sanity quarantine | impossible orderings quarantined at ingest | **built** |
 | 30 | Fixture replay from captures | #26 archive = fresh CI fixtures | proposed |
