@@ -34,8 +34,6 @@ jobs:
       # ADR-0005: process surfaces (xtask runner, CLI main) are excluded
       # from the line gate; the lib surface stays at >=80% (ADR-0009).
       coverage-ignore-regex: xtask/src|opphub-cli/src/main.rs
-      # opphub-mcp path-depends on the mcp-kit-core sibling (memory-kit
-      # pattern). Sibling is PRIVATE on GitHub: ESTATE_TOKEN (repo
-      # secret) carries the GitHub PAT to the sibling-clone step.
-      estate-siblings: mcp-kit-core
-    secrets: inherit
+      # opphub-mcp lives in the mcp/ sub-workspace and is gated by
+      # mcp/.forgejo/workflows/ci.yml — the main lanes need no
+      # sibling clones at all.

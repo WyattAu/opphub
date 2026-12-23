@@ -95,7 +95,7 @@ hackathon = 6
 | `crates/opphub-rank` | deterministic, explainable weighted scoring |
 | `crates/opphub-timetable` | week buckets, conflicts, ICS export |
 | `crates/opphub-cli` | the `opphub` binary (thin shell over a testable lib) |
-| `crates/opphub-mcp` | MCP stdio server (`opphub-mcp serve`) exposing rank/timetable/search to agents — path-depends on the `mcp-kit-core` estate sibling |
+| `mcp/opphub-mcp` | MCP stdio server (`opphub-mcp serve`) exposing rank/timetable/search to agents — **sub-workspace** (own CI gate, `make mcp`) path-depending on the `mcp-kit-core` estate sibling |
 
 Docs: [ARCHITECTURE](ARCHITECTURE.md) (why) · [docs/DESIGN](docs/DESIGN.md)
 (domain + scoring spec) · [REQUIREMENTS](REQUIREMENTS.md) (REQ traceability)

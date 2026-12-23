@@ -36,6 +36,8 @@ opphub/
 │   ├── opphub-rank/        L2: deterministic scoring (+ criterion bench)
 │   ├── opphub-timetable/   L2: week buckets, conflicts, ICS writer
 │   └── opphub-cli/         L3 composition: the `opphub` binary
+├── mcp/opphub-mcp/         sub-workspace: MCP gate (sibling dep —
+│                           kept out of the main lanes, ADR note)
 ├── xtask/                  coverage/mutants/vet/semver/contract runners
 ├── fuzz/                   untrusted-input fuzz target (parse_inputs)
 ├── scripts/                the gates (CI mirrors these — invariant 1)

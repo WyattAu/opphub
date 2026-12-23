@@ -13,14 +13,22 @@ opphub-cli.workspace = true
 opphub-core.workspace = true
 opphub-rank.workspace = true
 opphub-timetable.workspace = true
+atomic-write-kit = "0.1"
+civil-date = "0.2"
+clap = { version = "4", features = ["derive"] }
 mcp-kit-core.workspace = true
+serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 toml.workspace = true
 tracing-subscriber.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 typedids.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true
