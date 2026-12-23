@@ -25,6 +25,7 @@ requirement. Doc comments on the implementing item carry `REQ-NNN` tags.
 | REQ-OPP-006 | The timetable buckets entries into Monday-anchored weeks and flags same-date collisions (conflicts) | MUST |
 | REQ-OPP-007 | ICS export emits RFC 5545-conformant CRLF output: TEXT escaping (backslash/semicolon/comma/newline) and ≤75-octet line folding with UTF-8 never torn | MUST |
 | REQ-OPP-008 | Source failures are isolated: one broken source reports its error and the run completes for the remaining sources | MUST |
+| REQ-OPP-009 | The MCP surface (`opphub-mcp`) exposes rank/timetable/search over the estate MCP protocol (`mcp-kit-core`), offline-testable via the transport-agnostic serve loop | MUST |
 
 ## Security
 
@@ -51,6 +52,7 @@ requirement. Doc comments on the implementing item carry `REQ-NNN` tags.
 | REQ-OPP-006 | `weeks_bucket_monday_anchored`, `conflicts_detect_colliding_deadlines` | unit |
 | REQ-OPP-007 | `ics_escapes_*`, `long_lines_fold_under_75_octets` (UTF-8 safe), CRLF assertions | unit |
 | REQ-OPP-008 | `one_failing_source_does_not_kill_the_run` | integration |
+| REQ-OPP-009 | `mcp_protocol_round_trips` + catalog unit tests | integration |
 | REQ-T-100 | gitleaks/typos pre-commit hooks | mechanical |
 | REQ-T-101 | `scripts/check-contract.sh` grep gate | mechanical |
 | REQ-SEC-200 | fuzz target `parse_inputs` (date parser + JSON path navigator) + malformed-fixture tests | fuzz |

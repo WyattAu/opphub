@@ -28,9 +28,14 @@ jobs:
       all-features: true
       loom: false
       miri: false
-      # ADR-0005: process surfaces (xtask runner, service main) are excluded
-      # from the line gate; the lib surface stays at >=90%.
+      # ADR-0005: process surfaces (xtask runner, CLI main) are excluded
+      # from the line gate; the lib surface stays at >=80% (ADR-0009).
       coverage-ignore-regex: xtask/src|opphub-cli/src/main.rs
+      # opphub-mcp path-depends on the mcp-kit-core sibling (memory-kit
+      # pattern). It is a PRIVATE repo: the sibling clone needs
+      # ESTATE_TOKEN (PAT with read access) forwarded via secrets.
+      estate-siblings: mcp-kit-core
+    secrets: inherit
 
   msrv:
     runs-on: ubuntu-latest
