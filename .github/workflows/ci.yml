@@ -2,16 +2,11 @@
 # The monthly cron catches ecosystem bitrot push/PR never see.
 name: CI
 
+# ARCHIVED: canonical CI lives on Forgejo (.forgejo/workflows/ci.yml,
+# kit-fj-v2, self-hosted kit-rust runners). GitHub Actions stay off
+# (no billing); this workflow is dispatch-only for one-off archival runs.
 on:
-  push:
-    branches: [main]
-  pull_request:
-  # merge_group: GitHub merge queues validate a grouped future state of main;
-  # without this trigger the queue would wait forever for checks that never
-  # report (research note 39). No-op until the owner enables the queue.
-  merge_group:
-  schedule:
-    - cron: "0 6 1 * *" # monthly bitrot
+  workflow_dispatch:
 
 permissions:
   contents: read

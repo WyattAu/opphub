@@ -1,6 +1,6 @@
-# Forgejo adapter (invariant 12): thin mirror of the GitHub CI — same
-# scripts, same gates; self-hosted mirroring stays cheap because
-# scripts are canonical.
+# Forgejo adapter (invariant 12): the canonical CI — self-hosted
+# runners, no external billing. GitHub workflows are dispatch-only
+# archives; this file is what actually gates merges.
 name: CI
 
 on:
@@ -17,12 +17,22 @@ concurrency:
 
 jobs:
   quality:
-    # The shared reusable workflow lives on the GitHub mirror; Forgejo
-    # pulls it from there (same ref the GitHub side pins).
-    uses: https://github.com/WyattAu/engineering-standards/.github/workflows/rust-kit.yml@kit-v1
+    # Estate Forgejo kit (ADR-0035/0036): image-baked toolchain,
+    # gate-depth slices, sibling clones. Runner label kit-rust =
+    # estate image runner (hosting01-kit).
+    uses: wyatt_admin/engineering-standards/.forgejo/workflows/rust-kit.yml@kit-fj-v2
     with:
       tier: b
       all-features: true
       loom: false
       miri: false
+      depth: auto
+      runner: kit-rust
+      # ADR-0005: process surfaces (xtask runner, CLI main) are excluded
+      # from the line gate; the lib surface stays at >=80% (ADR-0009).
       coverage-ignore-regex: xtask/src|opphub-cli/src/main.rs
+      # opphub-mcp path-depends on the mcp-kit-core sibling (memory-kit
+      # pattern). Sibling is PRIVATE on GitHub: ESTATE_TOKEN (repo
+      # secret) carries the GitHub PAT to the sibling-clone step.
+      estate-siblings: mcp-kit-core
+    secrets: inherit

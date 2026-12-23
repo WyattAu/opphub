@@ -10,9 +10,10 @@
 # workflow-file updates fail loudly with instructions instead of silently.
 name: template-update
 
+# ARCHIVED: canonical CI lives on Forgejo (.forgejo/workflows/ci.yml,
+# kit-fj-v2, self-hosted kit-rust runners). GitHub Actions stay off
+# (no billing); this workflow is dispatch-only for one-off archival runs.
 on:
-  schedule:
-    - cron: "0 5 * * 1"
   workflow_dispatch:
 
 permissions:

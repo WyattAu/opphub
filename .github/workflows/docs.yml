@@ -1,9 +1,11 @@
 # docs.rs carries published docs; this job previews workspace docs on Pages.
 name: docs
 
+# ARCHIVED: canonical CI lives on Forgejo (.forgejo/workflows/ci.yml,
+# kit-fj-v2, self-hosted kit-rust runners). GitHub Actions stay off
+# (no billing); this workflow is dispatch-only for one-off archival runs.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
