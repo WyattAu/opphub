@@ -238,6 +238,9 @@ async fn scrape_cmd(
     let mut vanished_total = 0usize;
     let mut manifest = opphub_scrape::manifest::RunManifest {
         scraped_at: stamp_today(day),
+        git_rev: std::env::var("OPPHUB_GIT_REV")
+            .ok()
+            .filter(|s| !s.is_empty()),
         sources: Vec::new(),
         totals: opphub_scrape::manifest::Totals {
             added: 0,

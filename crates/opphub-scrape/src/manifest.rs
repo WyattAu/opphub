@@ -22,6 +22,10 @@ pub struct RunManifest {
     /// RFC3339 stamp of the scrape (caller-supplied; deterministic in
     /// tests).
     pub scraped_at: String,
+    /// The committing revision the scrape ran against, when known
+    /// (OPPHUB_GIT_REV env; None for installed-bin runs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_rev: Option<String>,
     /// One record per configured source, in config order.
     pub sources: Vec<SourceRecord>,
     /// Store-level totals after the merge.
@@ -98,6 +102,7 @@ mod tests {
     fn sample() -> RunManifest {
         RunManifest {
             scraped_at: "2026-12-24T00:00:00Z".to_string(),
+            git_rev: Some("9ef82b2".to_string()),
             sources: vec![SourceRecord {
                 source_id: "remotive".to_string(),
                 items: 12,
