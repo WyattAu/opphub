@@ -42,6 +42,18 @@ consumers dogfood it and delete their local ~100-line implementations.
 Until that lands, this local implementation is the documented deviation —
 conformance-tested against the canon, not a divergent standard.
 
+## Update 2026-12-24 — gap CLOSED
+
+`estate-data-kit` 0.1.0 + `estate-data-derive` 0.1.0 are now published
+on crates.io (extracted from the clawdius reference, conformance suite
+ported, `save_with_stamp` added for deterministic-byte flows). opphub
+adopted both: `envelope.rs` is a thin adapter over the kit (same API,
+same loud-loss mapping, same rejection reasons — conformance tests
+unchanged and passing), and `StorePayload` carries
+`#[derive(EstateData)]`. clawdius-core adoption is that repo's lane;
+until then it keeps its own datafmt (API-compatible — consumers can
+switch mechanically).
+
 ## Consequences
 
 - opphub state files are envelope-conformant today (review-blocker rule

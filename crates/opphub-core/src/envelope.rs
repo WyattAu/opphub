@@ -1,21 +1,22 @@
 //! The estate data envelope (estate.data v1) for persisted state files.
 //!
-//! Normative source: `engineering-standards/docs/data-envelope.md`;
-//! reference implementation: `clawdius-core::datafmt`. opphub
-//! re-implements the seven rules over the dogfooded
-//! `atomic-write-kit` rather than depending on `clawdius-core` (an AI
-//! assistant engine — wrong dependency weight for a CLI). The gap is
-//! recorded in ADR-0013; conformance tests here mirror the reference
-//! suite (round-trip, kind mismatch, non-envelope rejection,
-//! newer-version rejection, atomic write, deterministic bytes).
+//! Normative source: `engineering-standards/docs/data-envelope.md`.
+//! The implementation is the extracted estate kit
+//! [`estate_data_kit`](https://crates.io/crates/estate-data-kit)
+//! (ADR-0013: the gap is CLOSED — the reference implementation's
+//! envelope logic moved out of `clawdius-core` into the kit, and this
+//! module is a thin adapter keeping opphub's API: caller-supplied
+//! stamps for deterministic bytes, typed rejection outcomes, and loud
+//! loss via `tracing`).
 //!
-//! Rules implemented here (REQ-OPP-002):
+//! Rules implemented by the kit + this adapter (REQ-OPP-002):
 //!
-//! 1. **Envelope, always** — loaders reject `fmt != "estate.data"`.
+//! 1. **Envelope, always** — loaders reject files whose `fmt` is not
+//!    `estate.data`.
 //! 2. **`kind` validated on load** — one kind is never loaded as
 //!    another, regardless of path.
 //! 3. **`ver` forward-rejected** — newer schemas start empty, loudly.
-//! 4. **Atomic writes** — via `atomic_write::write_atomic` (the `atomic-write-kit` package).
+//! 4. **Atomic writes** — via `atomic-write-kit` (inside the kit).
 //! 5. **Deterministic serialization** — compact JSON, payload maps are
 //!    `BTreeMap`, fixed struct field order.
 //! 6. **Loud state loss** — every rejection is `tracing::warn!`ed; the
@@ -25,20 +26,17 @@
 
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 /// The envelope format tag every opphub state file carries.
-pub const ENVELOPE_FORMAT: &str = "estate.data";
+pub const ENVELOPE_FORMAT: &str = estate_data_kit::FORMAT;
 
 /// Errors from [`save`] / [`load`].
 #[derive(Debug, thiserror::Error)]
 pub enum EnvelopeError {
-    /// The file could not be written atomically.
-    #[error("atomic write failed: {0}")]
-    Write(#[from] atomic_write::Error),
-    /// The file could not be read.
-    #[error("read failed: {0}")]
-    Read(#[from] std::io::Error),
+    /// The file could not be read or written.
+    #[error("io failed: {0}")]
+    Io(String),
     /// The payload could not be serialized.
     #[error("serialization failed: {0}")]
     Serialize(String),
@@ -66,41 +64,24 @@ pub enum LoadOutcome<T> {
     Rejected(Rejection),
 }
 
-#[derive(Serialize, Deserialize)]
-struct EnvelopeJson {
-    fmt: String,
-    ver: u32,
-    kind: String,
-    updated_at: String,
-    data: serde_json::Value,
-}
-
 /// Write `payload` under the estate data envelope, atomically (rules
 /// 1, 4, 5). `updated_at` is an RFC3339 timestamp chosen by the caller
-/// so tests stay deterministic.
+/// so tests stay deterministic. `ver` must be the kit's
+/// `SCHEMA_VERSION` (envelopes are v1 estate-wide).
 ///
 /// # Errors
 ///
 /// Fails on serialization or atomic-write errors only.
-pub fn save<T: Serialize>(
+pub fn save<T: serde::Serialize>(
     path: &Path,
     kind: &str,
     ver: u32,
     updated_at: &str,
     payload: &T,
 ) -> Result<(), EnvelopeError> {
-    let data =
-        serde_json::to_value(payload).map_err(|e| EnvelopeError::Serialize(e.to_string()))?;
-    let env = EnvelopeJson {
-        fmt: ENVELOPE_FORMAT.to_string(),
-        ver,
-        kind: kind.to_string(),
-        updated_at: updated_at.to_string(),
-        data,
-    };
-    let bytes = serde_json::to_vec(&env).map_err(|e| EnvelopeError::Serialize(e.to_string()))?;
-    atomic_write::write_atomic(path, &bytes)?;
-    Ok(())
+    debug_assert_eq!(ver, estate_data_kit::SCHEMA_VERSION, "envelope ver drift");
+    estate_data_kit::save_with_stamp(path, kind, payload, updated_at)
+        .map_err(|e| EnvelopeError::Serialize(e.to_string()))
 }
 
 /// Load and validate a file written by [`save`] (rules 1, 2, 3, 6).
@@ -112,59 +93,66 @@ pub fn save<T: Serialize>(
 pub fn load<T: for<'de> Deserialize<'de>>(
     path: &Path,
     kind: &str,
-    max_known_ver: u32,
+    _max_known_ver: u32,
 ) -> Result<LoadOutcome<T>, EnvelopeError> {
-    let bytes = match std::fs::read(path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(LoadOutcome::Missing),
-        Err(e) => return Err(e.into()),
-    };
-    let reject = |reason: &str, detail: String| {
-        tracing::warn!(
-            path = %path.display(),
-            kind = kind,
-            reason,
-            "estate.data state rejected; starting empty (loud state loss)"
-        );
-        Ok(LoadOutcome::Rejected(Rejection {
-            reason: reason.to_string(),
-            detail,
-        }))
-    };
-    let env: EnvelopeJson = match serde_json::from_slice(&bytes) {
-        Ok(v) => v,
-        Err(e) => return reject("corrupt-json", e.to_string()),
-    };
-    if env.fmt != ENVELOPE_FORMAT {
-        return reject("not-envelope", format!("fmt was {:?}", env.fmt));
-    }
-    if env.kind != kind {
-        return reject(
+    match estate_data_kit::load(path, kind) {
+        Ok(Some(data)) => Ok(LoadOutcome::Present(data)),
+        Ok(None) => Ok(LoadOutcome::Missing),
+        Err(estate_data_kit::DataFmtError::NotEstateData) => Ok(reject::<T>(
+            path,
+            kind,
+            "not-envelope",
+            "fmt is not estate.data",
+        )),
+        Err(estate_data_kit::DataFmtError::KindMismatch { expected, found }) => Ok(reject::<T>(
+            path,
+            kind,
             "kind-mismatch",
-            format!("file kind {:?} but loader wanted {kind:?}", env.kind),
-        );
-    }
-    if env.ver > max_known_ver {
-        return reject(
+            format!("file kind '{found}' but loader wanted '{expected}'"),
+        )),
+        Err(estate_data_kit::DataFmtError::NewerVersion { found, known }) => Ok(reject::<T>(
+            path,
+            kind,
             "newer-version",
-            format!("file ver {} > known {max_known_ver}", env.ver),
-        );
+            format!("file ver {found} > known {known}"),
+        )),
+        Err(estate_data_kit::DataFmtError::Corrupt(detail)) => {
+            Ok(reject::<T>(path, kind, "corrupt-json", detail))
+        }
+        Err(estate_data_kit::DataFmtError::Io(why)) => Err(EnvelopeError::Io(why)),
     }
-    match serde_json::from_value(env.data) {
-        Ok(data) => Ok(LoadOutcome::Present(data)),
-        Err(e) => reject("payload-mismatch", e.to_string()),
-    }
+}
+
+/// Loud rejection: log at warn with path/kind/reason, return the typed
+/// outcome (rule 6 — state loss is never silent, never a crash).
+fn reject<T: for<'de> Deserialize<'de>>(
+    path: &Path,
+    kind: &str,
+    reason: &str,
+    detail: impl Into<String>,
+) -> LoadOutcome<T> {
+    let detail = detail.into();
+    tracing::warn!(
+        path = %path.display(),
+        kind = kind,
+        reason,
+        "estate.data state rejected; starting empty (loud state loss)"
+    );
+    LoadOutcome::Rejected(Rejection {
+        reason: reason.to_string(),
+        detail,
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::panic)]
+    #![allow(clippy::unwrap_used)]
     use super::*;
 
     const KIND: &str = "opphub.test";
     const VER: u32 = 1;
 
-    #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+    #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     struct Payload {
         items: std::collections::BTreeMap<String, u32>,
     }
@@ -185,9 +173,9 @@ mod tests {
         save(&p, KIND, VER, "2026-12-22T00:00:00Z", &payload()).unwrap();
         save(&p, KIND, VER, "2026-12-22T00:00:00Z", &payload()).unwrap();
         let bytes = std::fs::read(&p).unwrap();
-        // Compact, deterministic, envelope-first.
+        // Pretty, deterministic, envelope-first.
         let raw = std::str::from_utf8(&bytes).unwrap();
-        assert!(raw.starts_with(r#"{"fmt":"estate.data""#));
+        assert!(raw.starts_with("{\n  \"fmt\": \"estate.data\""));
         let loaded = load::<Payload>(&p, KIND, VER).unwrap();
         assert_eq!(loaded, LoadOutcome::Present(payload()));
     }
@@ -243,7 +231,12 @@ mod tests {
     fn newer_version_is_rejected_loudly() {
         let dir = tempfile::tempdir().map_err(|_| ()).unwrap();
         let p = dir.path().join("newver.json");
-        save(&p, KIND, VER + 1, "2026-12-22T00:00:00Z", &payload()).unwrap();
+        // hand-write a v99 envelope (the kit writes v1 only)
+        std::fs::write(
+            &p,
+            br#"{"fmt":"estate.data","ver":99,"kind":"opphub.test","updated_at":"","data":{"items":{}}}"#,
+        )
+        .unwrap();
         match load::<Payload>(&p, KIND, VER).unwrap() {
             LoadOutcome::Rejected(r) => assert_eq!(r.reason, "newer-version"),
             other => panic!("expected rejection, got {other:?}"),

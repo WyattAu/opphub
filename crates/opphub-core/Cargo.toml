@@ -13,7 +13,8 @@ proptest.workspace = true
 tempfile.workspace = true
 
 [dependencies]
-atomic-write-kit.workspace = true
+estate-data-kit = "0.1"
+estate-data-derive = "0.1"
 civil-date.workspace = true
 serde.workspace = true
 serde_json.workspace = true
