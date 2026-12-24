@@ -23,7 +23,7 @@
 [[sources]]
 id = "faa-apprenticeships"
 type = "json"
-url = "https://api.apprenticeships.education.gov.uk/vacancies/vacancy?FilterBySubscription=false&Sort=AgeDesc&PageSize=50"
+url = "https://api.apprenticeships.education.gov.uk/vacancies/vacancy?FilterBySubscription=false&Sort=AgeDesc&PageSize=25"
 kind = "apprenticeship"
 item_path = "vacancies"
 
@@ -38,9 +38,9 @@ org = "employerName"
 # addresses is an array of GetVacancyAddressItem objects — JsonSource
 # dot-paths handle numeric indices, so addresses.0.town works when
 # present; national vacancies have none (location stays absent).
-location = "addresses.0.addressLine3"
+location = "addresses.0.addressLine2"  # town (live-verified 2026-12-24)
 description = "description"          # short advert text (280-char cap)
-opens_on = "postedDate"              # ISO datetime — parse_date_text handles the T<time>
+opens_on = "postedDate"              # ISO + fractional seconds — handled (live-verified)
 closes_on = "closingDate"
 starts_on = "startDate"
 tags = "skills"                      # array of strings

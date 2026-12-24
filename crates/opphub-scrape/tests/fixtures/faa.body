@@ -1,0 +1,456 @@
+{
+ "vacancies": [
+  {
+   "title": "Apprentice Account Handler",
+   "description": "An exciting opportunity to work for an established and independent insurance business based in Hereford. You will learn the different aspects of the business including commercial insurance with the potential of spending time in our close protection and security department. You will study Business Administrator Level 3 Standard.",
+   "numberOfPositions": 1,
+   "postedDate": "2025-03-11T10:32:37.72Z",
+   "closingDate": "2027-01-14T23:59:59Z",
+   "startDate": "2027-01-18T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a314,560 a year",
+    "workingWeekDescription": "9.00am - 5.00pm, Monday - Friday, 1 hour for lunch unpaid. Please note we do not work Bank Holidays."
+   },
+   "hoursPerWeek": 35.0,
+   "expectedDuration": "1 Year 4 Months",
+   "addresses": [
+    {
+     "addressLine1": "25 St Nicholas Street",
+     "addressLine2": "Hereford",
+     "postcode": "HR4 0BG",
+     "latitude": 52.05433,
+     "longitude": -2.71962
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "CLARKE JEFFERYS INSURANCE BROKERS LTD",
+   "employerWebsiteUrl": "https://www.cj-insurance.co.uk/about",
+   "employerContactName": "Lisa Wilkinson",
+   "employerContactPhone": "01432 377002",
+   "employerContactEmail": "Lisa.wilkinson@hwgta.org",
+   "course": {
+    "larsCode": 196,
+    "title": "Business administrator (level 3)",
+    "level": 3,
+    "route": "Business and administration",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Advanced",
+   "providerName": "HEREFORDSHIRE AND WORCESTERSHIRE GROUP TRAINING ASSOCIATION LIMITED",
+   "ukprn": 10003026,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000308788",
+   "vacancyReference": "1000308788",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Equine Groom Apprenticeship",
+   "description": "Pony Pursuits are looking for an Equine Groom Apprentice to join their small team.  The right candidate will have a passion for helping to care for horses and enjoy working with young clients who attend the riding centre, there's lots of variety at this yard from pony birthday parties to therapy sessions for learners with SEN needs .",
+   "numberOfPositions": 1,
+   "postedDate": "2025-06-13T10:30:47.163Z",
+   "closingDate": "2027-01-24T23:59:59Z",
+   "startDate": "2027-01-25T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a316,640 a year",
+    "workingWeekDescription": "Working 5 days out of 7. Shifts to be discussed with the successful applicant. Evenings and weekend work may be required."
+   },
+   "hoursPerWeek": 40.0,
+   "expectedDuration": "1 Year",
+   "addresses": [
+    {
+     "addressLine1": "HUCKLEBERRY FARM",
+     "addressLine2": "HEATHFIELD",
+     "addressLine3": "BLETCHINGDON",
+     "addressLine4": "KIDLINGTON",
+     "postcode": "OX5 3DU",
+     "latitude": 51.84304,
+     "longitude": -1.24227
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "Pony Pursuits",
+   "employerWebsiteUrl": "www.ponypursuits.co.uk",
+   "employerContactPhone": "01443749000",
+   "employerContactEmail": "Enquiries@haddontraining.co.uk",
+   "course": {
+    "larsCode": 263,
+    "title": "Equine groom (level 2)",
+    "level": 2,
+    "route": "Agriculture, environmental and animal care",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Intermediate",
+   "providerName": "HADDON TRAINING LIMITED",
+   "ukprn": 10002841,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000325972",
+   "vacancyReference": "1000325972",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Childcare Level 3 apprenticeship",
+   "description": "Playhouse Montessori is seeking a dynamic individual with a passion for early childhood development to join our friendly team.   Your role will be supporting children aged 3 mths to 5 yrs. You will be a key person for a small group of children,  making learning fun and enjoyable, whilst maintaining close communication with parents and carers.",
+   "numberOfPositions": 1,
+   "postedDate": "2025-09-10T14:09:16.493Z",
+   "closingDate": "2027-02-22T23:59:59Z",
+   "startDate": "2027-03-08T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a314,976 a year",
+    "workingWeekDescription": "Monday to Friday.\r\n\r\n4 days a week (to be confirmed), 07.45 to 18.00."
+   },
+   "hoursPerWeek": 36.0,
+   "expectedDuration": "1 Year 6 Months",
+   "addresses": [
+    {
+     "addressLine1": "1a",
+     "addressLine2": "Dunbar Avenue",
+     "addressLine3": "London",
+     "postcode": "SW16 4SB",
+     "latitude": 51.40564,
+     "longitude": -0.11516
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "PLAYHOUSE MONTESSORI LIMITED",
+   "course": {
+    "larsCode": 430,
+    "title": "Early years educator (level 3)",
+    "level": 3,
+    "route": "Education and early years",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Advanced",
+   "providerName": "NORTH WALES TRAINING LTD.",
+   "ukprn": 10004716,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000341436",
+   "vacancyReference": "1000341436",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Level 3 childcare apprenticeship",
+   "description": "Early Steps Day care are looking for a dynamic individual with a passion for learning about early years to join their friendly team.  Your role will be supporting children aged 9 mths to 5 yrs .  You will also be a key person to a small group of children, making learning fun and liaising closely with parents/carers.   Great career progression!",
+   "numberOfPositions": 1,
+   "postedDate": "2025-09-10T15:32:29.607Z",
+   "closingDate": "2027-02-22T23:59:59Z",
+   "startDate": "2027-03-08T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a316,640 a year",
+    "workingWeekDescription": "Monday - Friday, 8.30am - 5.30pm"
+   },
+   "hoursPerWeek": 40.0,
+   "expectedDuration": "1 Year 6 Months",
+   "addresses": [
+    {
+     "addressLine1": "47 Hobson Place",
+     "addressLine2": "Woodseer Street",
+     "addressLine3": "London",
+     "postcode": "E1 5HH",
+     "latitude": 51.52022,
+     "longitude": -0.06795
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "EARLY STEPS LTD",
+   "course": {
+    "larsCode": 430,
+    "title": "Early years educator (level 3)",
+    "level": 3,
+    "route": "Education and early years",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Advanced",
+   "providerName": "NORTH WALES TRAINING LTD.",
+   "ukprn": 10004716,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000341490",
+   "vacancyReference": "1000341490",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Childcare Level 3 apprenticeship",
+   "description": "Are you passionate about giving children the best start in life?  At Strong Tower Day Nursery, we're always on the lookout for caring, committed and enthusiastic individuals to join our team.  Your role will be supporting children aged 9 months to 5 years. You will also be a key person to a small group of children, making learning fun.",
+   "numberOfPositions": 3,
+   "postedDate": "2025-09-11T09:11:53.973Z",
+   "closingDate": "2027-02-22T23:59:59Z",
+   "startDate": "2027-03-08T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a316,640 a year",
+    "workingWeekDescription": "Monday - Friday, 8.30am - 5.30pm"
+   },
+   "hoursPerWeek": 40.0,
+   "expectedDuration": "1 Year 6 Months",
+   "addresses": [
+    {
+     "addressLine1": "26 ADMIRALTY CLOSE",
+     "addressLine2": "DEPTFORD",
+     "addressLine3": "LONDON",
+     "postcode": "SE8 4SS",
+     "latitude": 51.47547,
+     "longitude": -0.02495
+    },
+    {
+     "addressLine1": "89 Spa Road",
+     "addressLine3": "London",
+     "postcode": "SE16 3SG",
+     "latitude": 51.49627,
+     "longitude": -0.07088
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "STRONG TOWER EDUCATION LTD",
+   "course": {
+    "larsCode": 430,
+    "title": "Early years educator (level 3)",
+    "level": 3,
+    "route": "Education and early years",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Advanced",
+   "providerName": "NORTH WALES TRAINING LTD.",
+   "ukprn": 10004716,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000341512",
+   "vacancyReference": "1000341512",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Equine Groom Apprentice - Dressage/Livery Yard.",
+   "description": "Hill Green Farm Livery are a livery yard, who also have breeding and dressage horses, and are looking for an apprentice to join their team. The apprenticeship will allow you to work with top level dressage horses, breeding stock and a number of lovely liveries, as well as giving you the platform to develop your skills and launch your career.",
+   "numberOfPositions": 1,
+   "postedDate": "2025-09-11T14:28:30.757Z",
+   "closingDate": "2027-01-24T23:59:59Z",
+   "startDate": "2027-01-25T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a316,640 a year",
+    "workingWeekDescription": "Working hours are on a rota basis and there will be some weekend work. Shifts to be confirmed."
+   },
+   "hoursPerWeek": 40.0,
+   "expectedDuration": "1 Year 3 Months",
+   "addresses": [
+    {
+     "addressLine1": "HILL GREEN FARM",
+     "addressLine2": "HILL GREEN LANE",
+     "addressLine3": "WIGGINTON",
+     "addressLine4": "TRING",
+     "postcode": "HP23 6HD",
+     "latitude": 51.78236,
+     "longitude": -0.62909
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "Hill Green Farm Livery",
+   "employerWebsiteUrl": "https://www.hillgreenfarmlivery.co.uk/",
+   "employerContactName": "Emma Openshaw",
+   "employerContactPhone": "01443749000",
+   "employerContactEmail": "emma.openshaw@haddontraining.co.uk",
+   "course": {
+    "larsCode": 263,
+    "title": "Equine groom (level 2)",
+    "level": 2,
+    "route": "Agriculture, environmental and animal care",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Intermediate",
+   "providerName": "HADDON TRAINING LIMITED",
+   "ukprn": 10002841,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000341663",
+   "vacancyReference": "1000341663",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Childcare Level 3 apprenticeship",
+   "description": "Level 3 Childcare Apprentice required. Working in a childcare setting with children ages 0-5, you will be working towards an Advanced Diploma in Early Years. The nursery are looking for dedication, commitment and punctuality. Your duties will be creating a fun, engaging and safe environment, teaching within the EYFS requirement etc.",
+   "numberOfPositions": 1,
+   "postedDate": "2025-09-12T11:00:43.5Z",
+   "closingDate": "2027-02-22T23:59:59Z",
+   "startDate": "2027-03-08T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a316,640 a year",
+    "workingWeekDescription": "Monday - Friday, shift work to be confirmed between 07.30am - 6.30pm."
+   },
+   "hoursPerWeek": 40.0,
+   "expectedDuration": "1 Year 6 Months",
+   "addresses": [
+    {
+     "addressLine1": "Burford Pre-School",
+     "addressLine2": "United Reformed Church",
+     "addressLine3": "Fox Lane",
+     "addressLine4": "Palmers Green",
+     "postcode": "N13 4AL",
+     "latitude": 51.62301,
+     "longitude": -0.11106
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "ASHA GOWRY",
+   "course": {
+    "larsCode": 430,
+    "title": "Early years educator (level 3)",
+    "level": 3,
+    "route": "Education and early years",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Advanced",
+   "providerName": "NORTH WALES TRAINING LTD.",
+   "ukprn": 10004716,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000341767",
+   "vacancyReference": "1000341767",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Childcare Level 2 apprenticeship",
+   "description": "We have an exciting opportunity to start a career in Childcare with the chance to gain a level 2 childcare qualification. The nursery are looking for someone who has a passion to deliver a high-quality care and learning opportunities to young children as well as having a keen interest in early year\u2019s development.",
+   "numberOfPositions": 1,
+   "postedDate": "2025-09-12T15:35:09.957Z",
+   "closingDate": "2027-02-22T23:59:59Z",
+   "startDate": "2027-03-08T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a312,480 a year",
+    "workingWeekDescription": "Monday to Friday \r\n\r\nHours to be confirmed"
+   },
+   "hoursPerWeek": 30.0,
+   "expectedDuration": "1 Year 6 Months",
+   "addresses": [
+    {
+     "addressLine1": "245A Camberwell New Road",
+     "addressLine3": "London",
+     "postcode": "SE5 0TH",
+     "latitude": 51.47732,
+     "longitude": -0.1005
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "LITTLE ANGE'S DAYCARE LIMITED",
+   "course": {
+    "larsCode": 550,
+    "title": "Early years practitioner (level 2)",
+    "level": 2,
+    "route": "Education and early years",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Intermediate",
+   "providerName": "NORTH WALES TRAINING LTD.",
+   "ukprn": 10004716,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000341858",
+   "vacancyReference": "1000341858",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Childcare Level 3 apprenticeship",
+   "description": "Are you passionate about giving children the best start in life?   This nursery are always on the lookout for caring, committed and enthusiastic individuals to join their friendly team. Your role will be supporting children aged 9 months to 5 years. You will also be a key person to a small group of children, making learning fun.",
+   "numberOfPositions": 1,
+   "postedDate": "2025-09-15T14:48:28.367Z",
+   "closingDate": "2027-02-18T23:59:59Z",
+   "startDate": "2027-03-04T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a316,640 a year",
+    "workingWeekDescription": "Monday to Friday\r\nShift work\r\n8.30am to 5.30pm\r\n9.00am to 6.00pm"
+   },
+   "hoursPerWeek": 40.0,
+   "expectedDuration": "1 Year 6 Months",
+   "addresses": [
+    {
+     "addressLine1": "CLARE ROAD",
+     "addressLine2": "NEW CROSS",
+     "addressLine3": "LONDON",
+     "postcode": "SE14 6PX",
+     "latitude": 51.47081,
+     "longitude": -0.0342
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "LITTLE GEMS DAY NURSERIES LTD",
+   "course": {
+    "larsCode": 430,
+    "title": "Early years educator (level 3)",
+    "level": 3,
+    "route": "Education and early years",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Advanced",
+   "providerName": "NORTH WALES TRAINING LTD.",
+   "ukprn": 10004716,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000342095",
+   "vacancyReference": "1000342095",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  },
+  {
+   "title": "Childcare Level 3 apprenticeship",
+   "description": "Are you passionate about giving children the best start in life? This family run nursery are always on the lookout for caring, committed and enthusiastic individuals to join their friendly team. Your role will be supporting children aged 9 months to 5 years. You will also be a key person to a small group of children, making learning fun.",
+   "numberOfPositions": 1,
+   "postedDate": "2025-09-16T16:29:39.637Z",
+   "closingDate": "2027-02-06T23:59:59Z",
+   "startDate": "2027-02-20T00:00:00Z",
+   "wage": {
+    "wageType": "ApprenticeshipMinimum",
+    "wageUnit": "Annually",
+    "wageAdditionalInformation": "\u00a313,312 a year",
+    "workingWeekDescription": "Monday to Friday.\r\n\r\nWorking 4 days a week with 1 day study.\r\n\r\n08.30am to 5.30pm."
+   },
+   "hoursPerWeek": 32.0,
+   "expectedDuration": "1 Year 6 Months",
+   "addresses": [
+    {
+     "addressLine1": "23-27 Parchmore Road",
+     "addressLine2": "Thornton Heath",
+     "addressLine3": "Surrey",
+     "postcode": "CR7 8LY",
+     "latitude": 51.40149,
+     "longitude": -0.10055
+    }
+   ],
+   "distance": 0.0,
+   "employerName": "THORNTON DAY NURSERY LTD",
+   "course": {
+    "larsCode": 430,
+    "title": "Early years educator (level 3)",
+    "level": 3,
+    "route": "Education and early years",
+    "type": "Standard"
+   },
+   "apprenticeshipLevel": "Advanced",
+   "providerName": "NORTH WALES TRAINING LTD.",
+   "ukprn": 10004716,
+   "isDisabilityConfident": false,
+   "vacancyUrl": "https://www.findapprenticeship.service.gov.uk/apprenticeship/reference/1000342415",
+   "vacancyReference": "1000342415",
+   "isNationalVacancy": false,
+   "isNationalVacancyDetails": ""
+  }
+ ],
+ "total": 3910,
+ "totalFiltered": 3526,
+ "totalPages": 142
+}
