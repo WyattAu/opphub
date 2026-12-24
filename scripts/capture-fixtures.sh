@@ -14,16 +14,21 @@ sources_file=${OPPHUB_SOURCES:-sources.toml}
 # idle, exit 0 so the weekly timer stays green until sources exist.
 [ -f "$sources_file" ] || { echo "capture: no $sources_file — canary idle"; exit 0; }
 
-only=${OPPHUB_ONLY:-}
-
-# Extract id/url/type in order (TOML [[sources]] tables, python3 stdlib).
-python3 - "$sources_file" <<'PY' | while IFS=$'\t' read -r id url type; do
+# mapfile first: a loop body that reads stdin (curl!) would otherwise
+# eat the remaining source lines — the classic while-read piped bug.
+mapfile -t SOURCES < <(python3 - "$sources_file" <<'PY'
 import sys, tomllib
 with open(sys.argv[1], "rb") as fh:
     cfg = tomllib.load(fh)
 for s in cfg.get("sources", []):
     print(f"{s['id']}\t{s['url']}\t{s['type']}")
 PY
+)
+
+only=${OPPHUB_ONLY:-}
+
+for line in "${SOURCES[@]}"; do
+  IFS=$'\t' read -r id url type <<<"$line"
   if [ -n "$only" ] && ! grep -qw "$id" <<<"$only"; then
     continue
   fi

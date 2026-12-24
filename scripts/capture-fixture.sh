@@ -7,7 +7,7 @@
 #   scripts/capture-fixture.sh <source-id> <url> [--header 'Name: ${ENV_VAR}']...
 # Output: crates/opphub-scrape/tests/fixtures/<source-id>.body
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")"/..
 
 id=${1:?usage: capture-fixture.sh <source-id> <url> [--header 'Name: ${ENV_VAR}']...}
 url=${2:?usage: capture-fixture.sh <source-id> <url> [--header 'Name: ${ENV_VAR}']...}
@@ -18,7 +18,8 @@ mkdir -p "$(dirname "$out")"
 
 curl_args=(--silent --show-error --location --max-time 60 \
   --user-agent "opphub-capture/${id}" \
-  --output "$out" --write-out '%{http_code}')
+  --output "$out" --write-out '%{http_code}' \
+  "$url")
 
 while [ $# -gt 0 ]; do
   case $1 in

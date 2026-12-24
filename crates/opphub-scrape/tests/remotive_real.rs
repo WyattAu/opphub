@@ -62,7 +62,7 @@ fn real_remotive_body_parses_with_drift_notes() {
             &mut counter(),
         )
         .expect("fixture parses");
-    assert_eq!(report.items.len(), 5, "all 5 captured jobs parse");
+    assert!(report.items.len() >= 12, "all captured jobs parse");
     assert_eq!(report.skipped, 0);
     assert_eq!(report.quarantined, 0);
     // Drift contract: publication_date maps to opens_on; the other
@@ -73,7 +73,7 @@ fn real_remotive_body_parses_with_drift_notes() {
         report
             .notes
             .iter()
-            .any(|n| n.contains("new field \"salary\"") && n.contains("5/5")),
+            .any(|n| n.contains("new field \"salary\"") && n.contains("12/12")),
         "notes: {:?}",
         report.notes
     );
@@ -89,6 +89,58 @@ fn real_remotive_body_parses_with_drift_notes() {
     // descriptions truncate at the kit limit (280 + ellipsis)
     if let Some(desc) = &first.description {
         assert!(desc.chars().count() <= 281, "description truncated");
+    }
+}
+
+/// Fixture-replay suite (roadmap #111): EVERY committed fixture is
+/// parsed through its committed config on every test run. A source
+/// changing shape fails here before the nightly scrape produces
+/// silent garbage.
+#[test]
+fn replay_all_fixtures_through_their_configs() {
+    let sources_text = include_str!("../../../sources.toml");
+    #[derive(serde::Deserialize)]
+    struct SourcesFile {
+        sources: Vec<SourceConfig>,
+    }
+    let file: SourcesFile = toml::from_str(sources_text).expect("sources.toml parses");
+
+    let fixtures: &[(&str, &str, usize)] = &[
+        ("remotive", include_str!("fixtures/remotive.body"), 12),
+        ("arbeitnow", include_str!("fixtures/arbeitnow.body"), 40),
+        (
+            "arbeitnow-p2",
+            include_str!("fixtures/arbeitnow-p2.body"),
+            40,
+        ),
+        ("faa-apprenticeships", include_str!("fixtures/faa.body"), 10),
+    ];
+    for (id, body, min_items) in fixtures {
+        let cfg = file
+            .sources
+            .iter()
+            .find(|s| s.id() == *id)
+            .unwrap_or_else(|| panic!("no config for fixture {id}"));
+        let report = cfg
+            .parse_body(
+                body,
+                Ymd {
+                    year: 2026,
+                    month: 12,
+                    day: 23,
+                },
+                &mut counter(),
+            )
+            .unwrap_or_else(|e| panic!("{id}: parse failed: {e}"));
+        assert!(
+            report.items.len() >= *min_items,
+            "{id}: {} items < {min_items}",
+            report.items.len()
+        );
+        for item in &report.items {
+            assert!(!item.title.is_empty(), "{id}: empty title");
+            assert!(item.url.starts_with("https://"), "{id}: non-https url");
+        }
     }
 }
 
