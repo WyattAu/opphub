@@ -41,6 +41,9 @@ pub enum StoreError {
     /// Envelope write/read failure.
     #[error("envelope: {0}")]
     Envelope(#[from] EnvelopeError),
+    /// The state directory could not be created (first run).
+    #[error("state dir: {0}")]
+    Dir(#[from] std::io::Error),
 }
 
 /// The one-line derive (estate-data-derive 0.1, ADR-0013 gap CLOSED):
@@ -128,6 +131,10 @@ impl Store {
     ///
     /// Envelope write errors.
     pub fn save(&self, dir: &Path, updated_at: &str) -> Result<(), StoreError> {
+        // First-run create: the atomic writer needs the target
+        // directory to exist (caught by the first real scrape — the
+        // integration tests used pre-existing tempdirs).
+        std::fs::create_dir_all(dir)?;
         let payload = StorePayload {
             items: self.items.values().cloned().collect(),
         };

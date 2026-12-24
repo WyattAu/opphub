@@ -1,0 +1,34 @@
+# opphub sources — REAL public sources (no keys, no JS walls).
+# The redesign canary (ops/opphub-capture.timer on hosting01) captures
+# these bodies weekly into crates/opphub-scrape/tests/fixtures/ — any
+# structural drift is a git-diff-visible signal.
+#
+# Politeness: each source is fetched once per scrape; add per-source
+# cadence limits (roadmap #19) before scaling the list.
+
+[[sources]]
+id = "remotive"
+type = "json"
+# Remotive public remote-jobs API (no key). Real-world capture drove
+# two adapter fixes: ISO-timestamp publication dates (parse_date_text)
+# and the `tags` array path (REQ-OPP-003's "formats sources emit").
+url = "https://remotive.com/api/remote-jobs?limit=20"
+kind = "job"
+item_path = "jobs"
+
+[sources.headers]
+Accept = "application/json"
+
+[sources.fields]
+title = "title"
+url = "url"
+org = "company_name"
+location = "candidate_required_location"
+description = "description"
+tags = "tags"
+opens_on = "publication_date"    # ISO timestamps: parse_date_text
+                                  # handles the trailing time (corpus case)
+# closes_on is absent for remote postings — the ranker's no-deadline
+# path covers it. Unmapped remotive fields (id, category, job_type,
+# salary, logos) show up as drift notes on every scrape BY DESIGN:
+# the notes are the configurability gap made visible.

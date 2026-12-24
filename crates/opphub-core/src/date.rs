@@ -57,10 +57,14 @@ impl std::fmt::Display for Ymd {
 pub struct InvalidDate;
 
 /// Parse a dash-separated ISO-style `YYYY-MM-DD` date (unpadded
-/// `M`/`D` accepted — sources emit both).
+/// `M`/`D` accepted — sources emit both). A trailing `T<time>` (with
+/// optional `Z`/offset) is tolerated: real APIs emit ISO timestamps
+/// for publication dates (caught by the remotive capture, REQ-OPP-003).
 #[must_use]
 pub fn parse_ymd(s: &str) -> Option<CivilDate> {
-    let mut parts = s.split('-');
+    let text = s.trim().split(['T', 't']).next().unwrap_or(s.trim());
+    let text = text.trim_end_matches(['Z', 'z']);
+    let mut parts = text.split('-');
     let y = parts.next()?.parse::<i64>().ok()?;
     let m = parts.next()?.parse::<u32>().ok()?;
     let d = parts.next()?.parse::<u32>().ok()?;
@@ -253,7 +257,9 @@ mod tests {
         let want = |y: i64, m: u32, d: u32| Some(cd(y, m, d));
         let cases: &[(&str, Option<CivilDate>)] = &[
             ("2027-01-15", want(2027, 1, 15)),
-            ("2027-1-5", want(2027, 1, 5)), // unpadded
+            ("2027-1-5", want(2027, 1, 5)),              // unpadded
+            ("2026-12-18T17:17:18", want(2026, 12, 18)), // ISO timestamp (remotive)
+            ("2027-03-01T09:00:00Z", want(2027, 3, 1)),  // ISO timestamp + Z
             ("15/01/2027", want(2027, 1, 15)),
             ("1/9/2027", want(2027, 9, 1)), // UK day-first, unpadded
             ("15 January 2027", want(2027, 1, 15)),
