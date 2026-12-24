@@ -1167,6 +1167,7 @@ dependencies = [
  "opphub-scrape",
  "opphub-timetable",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tokio",

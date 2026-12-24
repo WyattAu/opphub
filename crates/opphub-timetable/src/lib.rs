@@ -8,6 +8,8 @@
 //! conflicts are dates carrying more than one entry — the "three
 //! deadlines on Friday" alarm.
 
+pub mod rss;
+
 use civil_date::CivilDate;
 use opphub_core::date::{days_between, week_start};
 use opphub_core::model::Kind;
@@ -288,6 +290,17 @@ pub fn render_weeks(weeks: &[Week], today: CivilDate) -> String {
         }
     }
     out
+}
+
+/// Data freshness (roadmap #12): days since the newest `seen_on` in
+/// the store. `None` when the store is empty.
+#[must_use]
+pub fn freshness(store: &Store, today: CivilDate) -> Option<i64> {
+    store
+        .iter()
+        .filter_map(opphub_core::model::Opportunity::seen)
+        .map(|seen| opphub_core::date::days_between(seen, today))
+        .min()
 }
 
 #[cfg(test)]

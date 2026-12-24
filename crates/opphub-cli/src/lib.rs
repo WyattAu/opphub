@@ -75,6 +75,25 @@ pub enum Cmd {
         /// Where to write the calendar.
         #[arg(long, default_value = "opphub.ics")]
         out: PathBuf,
+        /// Only this kind's dated entries.
+        #[arg(long)]
+        kind: Option<String>,
+    },
+    /// Export the store as an RSS 2.0 feed (newest-seen first).
+    ExportRss {
+        /// Where to write the feed.
+        #[arg(long, default_value = "opphub.xml")]
+        out: PathBuf,
+        /// How many items (newest first).
+        #[arg(long, default_value = "20")]
+        limit: usize,
+    },
+    /// Export the store as JSON Lines (identity order, one record per
+    /// line — bulk export for scripts/pipelines).
+    ExportJsonl {
+        /// Where to write the export.
+        #[arg(long, default_value = "opphub.jsonl")]
+        out: PathBuf,
     },
     /// List stored records, newest sightings first.
     Show {
@@ -182,7 +201,15 @@ pub async fn run_with(
         Cmd::Scrape { config } => scrape_cmd(dir, config, fetcher, day).await,
         Cmd::Rank { profile, limit } => rank_cmd(dir, profile, *limit, day),
         Cmd::Timetable { weeks } => timetable_cmd(dir, *weeks, day),
-        Cmd::ExportIcs { out } => ics_cmd(dir, out, day),
+        Cmd::ExportIcs { out, kind } => {
+            let parsed = match kind {
+                Some(k) => Some(parse_kind(k).map_err(CliError::Config)?),
+                None => None,
+            };
+            ics_cmd(dir, parsed, out, day)
+        }
+        Cmd::ExportRss { out, limit } => rss_cmd(dir, out, *limit, day),
+        Cmd::ExportJsonl { out } => jsonl_cmd(dir, out),
         Cmd::Show { kind, limit } => show_cmd(dir, kind.as_deref(), *limit),
     }
 }
@@ -277,8 +304,13 @@ fn timetable_cmd(dir: &Path, weeks: u32, day: CivilDate) -> Result<String, CliEr
     let all = tt::entries(&store);
     let grid = tt::weeks(&all, day, weeks);
     let conflicts = tt::conflicts(&all);
+    let freshness = tt::freshness(&store, day);
+    let freshness_note = match freshness {
+        Some(days) => format!("freshness: {days}d"),
+        None => "freshness: n/a".to_string(),
+    };
     let mut lines = vec![format!(
-        "{} dated entries, {} conflicts:",
+        "{} dated entries, {} conflicts, {freshness_note}:",
         all.len(),
         conflicts.len()
     )];
@@ -296,13 +328,48 @@ fn timetable_cmd(dir: &Path, weeks: u32, day: CivilDate) -> Result<String, CliEr
 }
 
 /// `export-ics`: RFC 5545 calendar artifact (raw text, atomic write).
-fn ics_cmd(dir: &Path, out: &Path, day: CivilDate) -> Result<String, CliError> {
+fn ics_cmd(dir: &Path, kind: Option<Kind>, out: &Path, day: CivilDate) -> Result<String, CliError> {
     let store = Store::load(dir)?;
-    let all = tt::entries(&store);
+    let mut all = tt::entries(&store);
+    if let Some(k) = kind {
+        all.retain(|e| e.opp_kind == k);
+    }
     let calendar = tt::ics(&all, day);
     atomic_write::write_atomic(out, calendar.as_bytes())
         .map_err(|e| CliError::Config(e.to_string()))?;
     Ok(format!("wrote {} events to {}", all.len(), out.display()))
+}
+
+/// `export-rss`: RSS 2.0 feed of postings, newest-seen first (#87).
+fn rss_cmd(dir: &Path, out: &Path, limit: usize, day: CivilDate) -> Result<String, CliError> {
+    let store = Store::load(dir)?;
+    let opps: Vec<Opportunity> = store.iter().cloned().collect();
+    let _ = day;
+    let feed = tt::rss::feed(
+        &opps,
+        "opphub — opportunities",
+        "https://forgejo.wyattau.com/wyatt_admin/opphub",
+        limit,
+    );
+    atomic_write::write_atomic(out, feed.as_bytes())
+        .map_err(|e| CliError::Config(e.to_string()))?;
+    Ok(format!("wrote feed (limit {limit}) to {}", out.display()))
+}
+
+/// `export-jsonl`: identity-ordered JSON Lines bulk export (#89).
+fn jsonl_cmd(dir: &Path, out: &Path) -> Result<String, CliError> {
+    let store = Store::load(dir)?;
+    let mut lines = String::new();
+    let mut count = 0usize;
+    for opp in store.iter() {
+        let line = serde_json::to_string(opp).map_err(|e| CliError::Config(e.to_string()))?;
+        lines.push_str(&line);
+        lines.push('\n');
+        count += 1;
+    }
+    atomic_write::write_atomic(out, lines.as_bytes())
+        .map_err(|e| CliError::Config(e.to_string()))?;
+    Ok(format!("wrote {count} records to {}", out.display()))
 }
 
 /// `show`: list stored records, optionally filtered by kind.
@@ -451,6 +518,7 @@ mod tests {
             dir.path(),
             &Cmd::ExportIcs {
                 out: out_path.clone(),
+                kind: None,
             },
             &fetcher(),
             day(),
