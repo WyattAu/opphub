@@ -10,7 +10,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 sources_file=${OPPHUB_SOURCES:-sources.toml}
-[ -f "$sources_file" ] || { echo "no $sources_file" >&2; exit 2; }
+# Quiet-until-configured (kill-switch spirit): no sources.toml = canary
+# idle, exit 0 so the weekly timer stays green until sources exist.
+[ -f "$sources_file" ] || { echo "capture: no $sources_file — canary idle"; exit 0; }
 
 only=${OPPHUB_ONLY:-}
 
