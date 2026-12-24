@@ -239,6 +239,7 @@ mod tests {
                 opens_on: None,
                 closes_on: None,
                 starts_on: None,
+                kind: None,
             },
         })
     }

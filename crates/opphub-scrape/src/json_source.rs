@@ -31,6 +31,9 @@ pub struct JsonFieldPaths {
     pub closes_on: Option<String>,
     /// Optional: programme/course start date.
     pub starts_on: Option<String>,
+    /// Optional: classification hint (`job_types` / category / level).
+    /// Refined through [`refine_kind`] against the source's fallback.
+    pub kind: Option<String>,
 }
 
 /// One JSON-API source.
@@ -40,7 +43,8 @@ pub struct JsonSource {
     pub id: String,
     /// Endpoint URL to fetch.
     pub url: String,
-    /// The kind every item from this source is.
+    /// The fallback kind for items this source is (refined per item
+    /// via the `kind` field path when configured).
     pub kind: Kind,
     /// Request headers; values may reference the environment as
     /// `${VAR}` (expanded at scrape time — ADR-0015). Never logged,
@@ -93,6 +97,46 @@ impl DriftReport {
     pub fn is_empty(&self) -> bool {
         self.new_fields.is_empty() && self.missing_paths.is_empty()
     }
+}
+
+/// Rule-based kind refinement (roadmap #101's rule tier): classify a
+/// posting from its classification-field text and title. Keywords are
+/// DE+EN market terms (Praktikum/Werkstudent/Ausbildung on arbeitnow;
+/// intern/trainee/placement everywhere else). Unrecognised text keeps
+/// the source's fallback kind.
+#[must_use]
+pub fn refine_kind(text: Option<&str>, title: &str, fallback: Kind) -> Kind {
+    let mut pool = String::new();
+    if let Some(t) = text {
+        pool.push_str(&t.to_lowercase());
+        pool.push(' ');
+    }
+    pool.push_str(&title.to_lowercase());
+    if [
+        "intern",
+        "praktikum",
+        "werkstudent",
+        "trainee",
+        "placement year",
+    ]
+    .iter()
+    .any(|k| pool.contains(k))
+    {
+        return Kind::Internship;
+    }
+    if [
+        "apprentice",
+        "ausbildung",
+        "azubi",
+        "dual stud",
+        "duales studium",
+    ]
+    .iter()
+    .any(|k| pool.contains(k))
+    {
+        return Kind::Apprenticeship;
+    }
+    fallback
 }
 
 impl JsonSource {
@@ -201,9 +245,15 @@ impl JsonSource {
                     .and_then(|p| value_string(get_path(item, p)))
                     .and_then(|s| parse_date_text(&s).map(Ymd::from))
             };
+            let kind_text = self
+                .fields
+                .kind
+                .as_deref()
+                .and_then(|p| value_string(get_path(item, p)));
+            let kind = refine_kind(kind_text.as_deref(), &title, self.kind);
             let opp = Opportunity {
                 id: new_id(),
-                kind: self.kind,
+                kind,
                 title: title.trim().to_string(),
                 org: self
                     .fields
@@ -235,19 +285,7 @@ impl JsonSource {
                 quarantined += 1;
             }
         }
-        // Drift notes: exceptions only, with denominators (REQ-OPP-010).
-        let mut notes = Vec::new();
-        let total = items.len();
-        for (field, count) in &drift.new_fields {
-            notes.push(format!(
-                "drift: new field {field:?} on {count}/{total} items"
-            ));
-        }
-        for (path, count) in &drift.missing_paths {
-            notes.push(format!(
-                "drift: configured path {path:?} absent on {count}/{total} items"
-            ));
-        }
+        let notes = drift_notes(&drift, items.len());
         Ok(ParseReport {
             items: out,
             skipped,
@@ -255,6 +293,22 @@ impl JsonSource {
             notes,
         })
     }
+}
+
+/// Drift notes: exceptions only, with denominators (REQ-OPP-010).
+fn drift_notes(drift: &DriftReport, total: usize) -> Vec<String> {
+    let mut notes = Vec::new();
+    for (field, count) in &drift.new_fields {
+        notes.push(format!(
+            "drift: new field {field:?} on {count}/{total} items"
+        ));
+    }
+    for (path, count) in &drift.missing_paths {
+        notes.push(format!(
+            "drift: configured path {path:?} absent on {count}/{total} items"
+        ));
+    }
+    notes
 }
 
 #[cfg(test)]
@@ -285,6 +339,7 @@ mod tests {
                 opens_on: None,
                 closes_on: Some("closingDate".to_string()),
                 starts_on: Some("startDate".to_string()),
+                kind: None,
             },
         }
     }
@@ -408,6 +463,52 @@ mod tests {
         )]);
         assert_eq!(d.new_fields.get("salary"), Some(&1));
         assert!(d.missing_paths.contains_key("employer.name"));
+    }
+
+    #[test]
+    fn refine_kind_maps_de_en_market_terms() {
+        use Kind::*;
+        assert_eq!(refine_kind(Some("Praktikum"), "x", Job), Internship);
+        assert_eq!(refine_kind(Some("Werkstudent IT"), "x", Job), Internship);
+        assert_eq!(refine_kind(None, "data intern (m/w/d)", Job), Internship);
+        assert_eq!(
+            refine_kind(Some("Ausbildung Fachinformatik"), "x", Job),
+            Apprenticeship
+        );
+        assert_eq!(refine_kind(Some("Azubi Lager"), "x", Job), Apprenticeship);
+        assert_eq!(refine_kind(None, "apprentice chef", Job), Apprenticeship);
+        assert_eq!(refine_kind(None, "Senior Rust Engineer", Job), Job); // fallback
+        assert_eq!(
+            refine_kind(None, "Senior Rust Engineer", Internship),
+            Internship
+        );
+    }
+
+    #[test]
+    fn kind_field_refines_per_item() {
+        let body = r#"{"jobs":[
+            {"title":"Team support","applyUrl":"https://x/1","job_types":"internship"},
+            {"title":"Craft role","applyUrl":"https://x/2","job_types":"Full Time"}
+        ]}"#;
+        let mut src = source(Some("jobs"));
+        src.fields.kind = Some("job_types".to_string());
+        let report = src
+            .parse_body(
+                body,
+                Ymd {
+                    year: 2026,
+                    month: 12,
+                    day: 24,
+                },
+                &mut counter(),
+            )
+            .unwrap();
+        assert_eq!(report.items[0].kind, Kind::Internship, "job_types refines");
+        assert_eq!(
+            report.items[1].kind,
+            Kind::Internship,
+            "unrecognised keeps source fallback"
+        );
     }
 
     #[test]

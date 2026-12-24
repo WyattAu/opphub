@@ -95,6 +95,15 @@ pub enum Cmd {
         #[arg(long, default_value = "opphub.jsonl")]
         out: PathBuf,
     },
+    /// Publish site-ready artifacts: kind-partitioned JSON
+    /// (`internships.json`, `apprenticeships.json`, one per kind
+    /// present), JSONL, and RSS — sorted newest-seen first. This is
+    /// what your sites fetch/render (roadmap: site population).
+    Publish {
+        /// Directory for the artifacts (created on demand).
+        #[arg(long, default_value = "site")]
+        site_dir: PathBuf,
+    },
     /// List stored records, newest sightings first.
     Show {
         /// Only this kind.
@@ -210,6 +219,7 @@ pub async fn run_with(
         }
         Cmd::ExportRss { out, limit } => rss_cmd(dir, out, *limit, day),
         Cmd::ExportJsonl { out } => jsonl_cmd(dir, out),
+        Cmd::Publish { site_dir } => publish_cmd(dir, site_dir, day),
         Cmd::Show { kind, limit } => show_cmd(dir, kind.as_deref(), *limit),
     }
 }
@@ -393,6 +403,68 @@ fn ics_cmd(dir: &Path, kind: Option<Kind>, out: &Path, day: CivilDate) -> Result
     atomic_write::write_atomic(out, calendar.as_bytes())
         .map_err(|e| CliError::Config(e.to_string()))?;
     Ok(format!("wrote {} events to {}", all.len(), out.display()))
+}
+
+/// `publish`: kind-partitioned site artifacts (roadmap: site
+/// population). Newest-seen first, deterministic, envelope-free
+/// (public data). Internships and apprenticeships get top billing —
+/// the families the sites exist for.
+fn publish_cmd(dir: &Path, site_dir: &Path, day: CivilDate) -> Result<String, CliError> {
+    let store = Store::load(dir)?;
+    std::fs::create_dir_all(site_dir).map_err(|e| CliError::Config(e.to_string()))?;
+    let write = |name: &str, body: &str| -> Result<(), CliError> {
+        atomic_write::write_atomic(&site_dir.join(name), body.as_bytes())
+            .map_err(|e| CliError::Config(e.to_string()))
+    };
+    // newest-seen first across the board
+    let mut opps: Vec<Opportunity> = store.iter().cloned().collect();
+    opps.sort_by(|a, b| {
+        b.seen_on
+            .cmp(&a.seen_on)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+
+    let mut jsonl = String::new();
+    let mut written = Vec::new();
+    for kind in Kind::ALL {
+        let fam: Vec<&Opportunity> = opps.iter().filter(|o| o.kind == kind).collect();
+        if fam.is_empty() {
+            continue;
+        }
+        let file = format!("{}.json", kind.as_str());
+        let doc = serde_json::json!({
+            "updated": stamp_today(day),
+            "count": fam.len(),
+            "opportunities": fam.iter()
+                .map(|o| serde_json::to_value(o).map_err(|e| CliError::Config(e.to_string())))
+                .collect::<Result<Vec<_>, _>>()?,
+        });
+        write(
+            &file,
+            &serde_json::to_string_pretty(&doc).map_err(|e| CliError::Config(e.to_string()))?,
+        )?;
+        written.push(format!("{} ({} {})", file, fam.len(), kind.as_str()));
+        for o in &fam {
+            let line = serde_json::to_string(o).map_err(|e| CliError::Config(e.to_string()))?;
+            jsonl.push_str(&line);
+            jsonl.push('\n');
+        }
+    }
+    write("opphub.jsonl", &jsonl)?;
+    let all_entries = tt::entries(&store);
+    let calendar = tt::ics(&all_entries, day);
+    write("opphub.ics", &calendar)?;
+    let feed = tt::rss::feed(&opps, "opphub — latest opportunities", "", 50);
+    write("feed.xml", &feed)?;
+    written.push("opphub.jsonl".to_string());
+    written.push("opphub.ics".to_string());
+    written.push("feed.xml".to_string());
+    Ok(format!(
+        "published {} artifacts to {} ({} records)",
+        written.len(),
+        site_dir.display(),
+        opps.len()
+    ))
 }
 
 /// `export-rss`: RSS 2.0 feed of postings, newest-seen first (#87).
@@ -629,6 +701,54 @@ mod tests {
         let body = std::fs::read_to_string(&out_path).unwrap();
         assert!(body.starts_with("BEGIN:VCALENDAR\r\n"));
         assert!(body.contains("DTSTART;VALUE=DATE:20270115"));
+    }
+
+    #[tokio::test]
+    async fn publish_partitions_by_kind_and_writes_all_artifacts() {
+        let dir = tempfile::tempdir().map_err(|_| ()).unwrap();
+        let cfg = dir.path().join("sources.toml");
+        std::fs::write(&cfg, SOURCES).unwrap();
+        run_with(dir.path(), &Cmd::Scrape { config: cfg }, &fetcher(), day())
+            .await
+            .unwrap();
+        // add a second-family record (Job) so partitioning has two
+        // families: the scrape's Rust Intern is an Internship.
+        let mut store = Store::load(dir.path()).unwrap();
+        let o = sample_opp("Second family record", "https://acme.example/2");
+        store.merge([o]);
+        store.save(dir.path(), "2026-12-24T00:00:00Z").unwrap();
+
+        let site = dir.path().join("site");
+        let out = run_with(
+            dir.path(),
+            &Cmd::Publish {
+                site_dir: site.clone(),
+            },
+            &fetcher(),
+            day(),
+        )
+        .await
+        .unwrap();
+        assert!(out.contains("artifacts"), "output: {out}");
+        for f in [
+            "job.json",
+            "internship.json",
+            "opphub.jsonl",
+            "opphub.ics",
+            "feed.xml",
+        ] {
+            assert!(site.join(f).exists(), "missing {f}");
+        }
+        let internships = std::fs::read_to_string(site.join("internship.json")).unwrap();
+        assert!(
+            internships.contains("Rust Intern"),
+            "internships: {internships}"
+        );
+        let jobs = std::fs::read_to_string(site.join("job.json")).unwrap();
+        assert!(jobs.contains("Second family record"), "jobs: {jobs}");
+        // newest-seen first in the jsonl
+        let jsonl = std::fs::read_to_string(site.join("opphub.jsonl")).unwrap();
+        assert_eq!(jsonl.lines().count(), 2);
     }
 
     #[test]

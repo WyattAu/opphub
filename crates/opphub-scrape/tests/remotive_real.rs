@@ -36,6 +36,7 @@ fn source() -> SourceConfig {
             opens_on: Some("publication_date".to_string()),
             closes_on: None,
             starts_on: None,
+            kind: None,
         },
     })
 }
