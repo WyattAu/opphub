@@ -23,7 +23,7 @@ pub struct RunManifest {
     /// tests).
     pub scraped_at: String,
     /// The committing revision the scrape ran against, when known
-    /// (OPPHUB_GIT_REV env; None for installed-bin runs).
+    /// (`OPPHUB_GIT_REV` env; None for installed-bin runs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_rev: Option<String>,
     /// One record per configured source, in config order.

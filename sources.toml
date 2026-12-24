@@ -78,3 +78,22 @@ org = "company_name"
 location = "location"
 description = "description"
 tags = "tags"
+
+# Page 2 (pagination): 215 unique postings vs page 1 (85 overlap).
+[[sources]]
+id = "arbeitnow-p2"
+type = "json"
+url = "https://www.arbeitnow.com/api/job-board-api?page=2"
+kind = "job"
+item_path = "data"
+
+[sources.headers]
+Accept = "application/json"
+
+[sources.fields]
+title = "title"
+url = "url"
+org = "company_name"
+location = "location"
+description = "description"
+tags = "tags"
