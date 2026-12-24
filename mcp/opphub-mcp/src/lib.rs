@@ -227,7 +227,7 @@ fn contains_ci(haystack: &str, needle: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::default_trait_access, clippy::field_reassign_with_default, clippy::indexing_slicing, clippy::assert_is_empty, clippy::items_after_statements)]
     use super::*;
     use opphub_core::date::Ymd;
     use opphub_core::model::{Kind, OpportunityId};

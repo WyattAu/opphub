@@ -3,6 +3,17 @@
 //! If remotive changes shape, THIS test fails before the nightly
 //! scrape produces silent garbage.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::default_trait_access,
+    clippy::field_reassign_with_default,
+    clippy::indexing_slicing,
+    clippy::assert_is_empty,
+    clippy::items_after_statements
+)]
+
 use opphub_core::date::Ymd;
 use opphub_core::model::{Kind, OpportunityId};
 use opphub_scrape::json_source::{JsonFieldPaths, JsonSource};

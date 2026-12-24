@@ -146,7 +146,16 @@ fn reject<T: for<'de> Deserialize<'de>>(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::default_trait_access,
+        clippy::field_reassign_with_default,
+        clippy::indexing_slicing,
+        clippy::assert_is_empty,
+        clippy::items_after_statements
+    )]
     use super::*;
 
     const KIND: &str = "opphub.test";

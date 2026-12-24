@@ -10,7 +10,7 @@ test:
 	cargo nextest run --workspace --all-features --locked
 
 lint:
-	cargo clippy --workspace --all-features --locked -- -D warnings
+	cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
 
 fmt:
 	cargo fmt --all
