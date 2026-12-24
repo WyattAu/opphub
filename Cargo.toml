@@ -41,6 +41,8 @@ opphub-timetable = { path = "crates/opphub-timetable", version = "0.1.0" }
 # typedids typed ID newtypes.
 atomic-write-kit = "0.1"
 civil-date = "0.2"
+estate-data-kit = "0.1"
+estate-data-derive = "0.1"
 fetch-kit = "0.2"
 text-kit = "0.2"
 typedids = "0.1"

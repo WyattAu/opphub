@@ -12,10 +12,12 @@
 
 pub mod html_source;
 pub mod json_source;
+pub mod manifest;
 pub mod source;
 pub mod transport;
 
 pub use html_source::HtmlSource;
 pub use json_source::{DriftReport, JsonSource};
+pub use manifest::{save as save_manifest, RunManifest};
 pub use source::{scrape_all, ParseReport, SourceConfig, SourceOutcome};
 pub use transport::{FetchKitFetcher, Fetcher, MockFetcher, ScrapeError};

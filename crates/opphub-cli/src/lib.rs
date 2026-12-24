@@ -235,20 +235,59 @@ async fn scrape_cmd(
     let mut lines = Vec::new();
     let mut total_new = 0usize;
     let mut total_updated = 0usize;
+    let mut vanished_total = 0usize;
+    let mut manifest = opphub_scrape::manifest::RunManifest {
+        scraped_at: stamp_today(day),
+        sources: Vec::new(),
+        totals: opphub_scrape::manifest::Totals {
+            added: 0,
+            updated: 0,
+            vanished: 0,
+            total_in_store: 0,
+        },
+    };
     for outcome in &outcomes {
+        // Vanished identities (REQ-OPP-014): prior postings from this
+        // source that are absent from this scrape. Reporting only —
+        // the store keeps them.
+        let prior: std::collections::BTreeSet<String> = store
+            .iter()
+            .filter(|o| o.source_id == outcome.source_id)
+            .map(|o| opphub_core::model::identity_key(o.kind, &o.url))
+            .collect();
+        let incoming: std::collections::BTreeSet<String> = outcome
+            .items
+            .iter()
+            .map(|o| opphub_core::model::identity_key(o.kind, &o.url))
+            .collect();
+        let vanished: Vec<String> = prior.difference(&incoming).cloned().collect();
+        manifest
+            .sources
+            .push(opphub_scrape::manifest::record_from_outcome(
+                outcome,
+                vanished.clone(),
+            ));
+        vanished_total += vanished.len();
         if let Some(err) = &outcome.error {
             lines.push(format!("  {} FAILED: {err}", outcome.source_id));
         } else {
             lines.push(format!(
-                "  {} ok: {} items ({} skipped, {} quarantined)",
+                "  {} ok: {} items ({} skipped, {} quarantined, {} vanished)",
                 outcome.source_id,
                 outcome.items.len(),
                 outcome.skipped,
-                outcome.quarantined
+                outcome.quarantined,
+                vanished.len()
             ));
             // Drift notes are exceptions: print them loudly.
             for note in &outcome.notes {
                 lines.push(format!("    {note}"));
+            }
+            if !vanished.is_empty() {
+                lines.push(format!(
+                    "    vanished: {} postings no longer listed",
+                    vanished.len()
+                ));
             }
         }
         let stats = store.merge(outcome.items.iter().cloned());
@@ -256,11 +295,24 @@ async fn scrape_cmd(
         total_updated += stats.updated;
     }
     store.save(dir, &stamp_today(day))?;
+    // Run manifest (REQ-OPP-013): last-scrape-of-day wins the filename.
+    manifest.totals = opphub_scrape::manifest::Totals {
+        added: total_new,
+        updated: total_updated,
+        vanished: vanished_total,
+        total_in_store: store.len(),
+    };
+    let runs_dir = dir.join("runs");
+    std::fs::create_dir_all(&runs_dir).map_err(|e| CliError::Config(e.to_string()))?;
+    let manifest_path = runs_dir.join(format!("{}.manifest.json", stamp_today(day)));
+    opphub_scrape::save_manifest(&manifest_path, &manifest, &stamp_today(day))
+        .map_err(|e| CliError::Config(format!("manifest: {e}")))?;
     lines.push(format!(
         "store: {total_new} new, {total_updated} updated, {} total → {}",
         store.len(),
         Store::state_path(dir).display()
     ));
+    lines.push(format!("manifest → {}", manifest_path.display()));
     Ok(lines.join("\n"))
 }
 
@@ -503,6 +555,51 @@ mod tests {
             .unwrap();
         assert!(out.contains("[Deadline] internship — Rust Intern"));
         assert!(out.contains("1 dated entries"));
+    }
+
+    #[tokio::test]
+    async fn vanished_postings_are_reported_and_manifest_written() {
+        let dir = tempfile::tempdir().map_err(|_| ()).unwrap();
+        let cfg = dir.path().join("sources.toml");
+        std::fs::write(&cfg, SOURCES).unwrap();
+        // Pre-populate the store with a remotive job the scrape won't bring.
+        let mut store = Store::load(dir.path()).unwrap();
+        store.merge([{
+            let mut o = sample_opp("Gone posting", "https://acme.example/gone");
+            o.source_id = "acme".to_string();
+            o
+        }]);
+        store.save(dir.path(), "2026-12-22T00:00:00Z").unwrap();
+        // Scrape brings only "Rust Intern" — the "gone" one vanishes.
+        let out = run_with(dir.path(), &Cmd::Scrape { config: cfg }, &fetcher(), day())
+            .await
+            .unwrap();
+        assert!(out.contains("1 vanished"), "output: {out}");
+        assert!(out.contains("manifest →"), "output: {out}");
+        let manifest_path = dir.path().join("runs/2026-12-22T00:00:00Z.manifest.json");
+        let raw = std::fs::read_to_string(manifest_path).unwrap();
+        assert!(raw.contains("\"vanished\": 1"), "manifest: {raw}");
+        assert!(raw.contains("\"kind\": \"opphub.run-manifest\""));
+    }
+
+    fn sample_opp(title: &str, url: &str) -> opphub_core::model::Opportunity {
+        use opphub_core::model::{Kind, OpportunityId};
+        use opphub_core::store::ymd_of;
+        Opportunity {
+            id: OpportunityId::new(uuid::Uuid::from_u128(11)),
+            kind: Kind::Job,
+            title: title.to_string(),
+            org: None,
+            url: url.to_string(),
+            location: None,
+            description: None,
+            tags: Default::default(),
+            opens_on: None,
+            closes_on: None,
+            starts_on: None,
+            source_id: "acme".to_string(),
+            seen_on: ymd_of(2026, 12, 22),
+        }
     }
 
     #[tokio::test]

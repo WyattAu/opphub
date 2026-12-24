@@ -13,6 +13,8 @@ opphub-core.workspace = true
 async-trait.workspace = true
 fetch-kit.workspace = true
 scraper.workspace = true
+estate-data-kit.workspace = true
+estate-data-derive.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 text-kit.workspace = true
@@ -24,6 +26,7 @@ tokio.workspace = true
 typedids.workspace = true
 uuid.workspace = true
 toml.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

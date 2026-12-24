@@ -60,6 +60,8 @@ vocabulary: `proposed` (this doc) → `adopted` (an ADR exists) → `built`.
 | 35 | Dedupe regression corpus | golden set of tricky URL pairs | **built** |
 | 36 | Date-string corpus | labeled real-world deadline formats | **built** |
 
+| 113 | Run manifests | every scrape writes an estate.data-wrapped manifest (sources, counts, drift notes, vanished) — reproducibility + audit (11b spirit) | **built** (git-rev/durations deferred) |
+
 ## E. Rigor & formal verification
 
 | # | Item | Mechanism | Status |

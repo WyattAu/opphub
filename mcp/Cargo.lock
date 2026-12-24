@@ -1079,6 +1079,8 @@ name = "opphub-scrape"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "estate-data-derive",
+ "estate-data-kit",
  "fetch-kit",
  "opphub-core",
  "scraper",

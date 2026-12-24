@@ -29,6 +29,8 @@ requirement. Doc comments on the implementing item carry `REQ-NNN` tags.
 | REQ-OPP-010 | Sources report structural drift as exception notes (unknown JSON fields with item counts, fully-absent configured paths, selector hit-rate collapse); healthy scrapes produce no notes | MUST |
 | REQ-OPP-011 | Records with impossible date orderings (closes before opens) are quarantined at ingest — counted, never stored | MUST |
 | REQ-OPP-012 | Authenticated sources: `headers` with `${VAR}` values expand from the environment at scrape time; missing variables are isolated per-source errors naming the variable only; expanded values are never logged or stored | MUST |
+| REQ-OPP-013 | Every scrape writes a run manifest (estate.data envelope, kind `opphub.run-manifest`) recording per-source counts, drift notes, vanished identities, and errors — last-scrape-of-day wins the filename | MUST |
+| REQ-OPP-014 | Vanished identities (prior postings absent from a source's scrape) are counted and reported in the run output and manifest — visibility without tombstoning | MUST |
 
 ## Security
 
@@ -59,6 +61,8 @@ requirement. Doc comments on the implementing item carry `REQ-NNN` tags.
 | REQ-OPP-010 | `drift_reports_new_fields_and_missing_paths`, `selector_collapse_alarms_drift` | unit |
 | REQ-OPP-011 | `impossible_dates_are_quarantined_never_stored` + `dates_sane` unit test | unit |
 | REQ-OPP-012 | `expand_headers` unit tests (resolve, literal passthrough, missing-var error) + MockFetcher header-recording assertion | unit + integration |
+| REQ-OPP-013 | manifest round-trip + determinism tests (opphub-scrape::manifest); CLI manifest-write test | unit + integration |
+| REQ-OPP-014 | `vanished_postings_are_reported_and_manifest_written` | integration |
 | REQ-T-100 | gitleaks/typos pre-commit hooks | mechanical |
 | REQ-T-101 | `scripts/check-contract.sh` grep gate | mechanical |
 | REQ-SEC-200 | fuzz target `parse_inputs` (date parser + JSON path navigator) + malformed-fixture tests | fuzz |
