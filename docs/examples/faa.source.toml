@@ -1,32 +1,50 @@
-# Find-an-apprenticeship (FAA) Display Advert API — source config.
+# Find-an-apprenticeship (FAA) Display Advert API v2 — source config.
 #
 # READY-PENDING-KEY (ADR-0015): once an operator provisions a key
 # (developer.apprenticeships.education.gov.uk — GOV.UK One Login,
 # unfiltered subscription, free), set FAA_API_KEY in the environment
 # and copy this block into sources.toml. No code changes needed.
 #
-# Source-cited facts (gov.uk developer hub, 2026-12-23):
-#   - every request needs Ocp-Apim-Subscription-Key (401 otherwise)
-#   - every request needs X-Version: 2 (404 otherwise)
-#   - rate limit: 150 requests / 5 minutes (429 beyond)
-#   - item_path below is a first guess — capture a live body
-#     (scripts/capture-fixture.sh) and fix the dot-paths against it
-#     before trusting the first scrape.
+# All field paths below are derived from the OFFICIAL OpenAPI v2 spec
+# (display-advert-api.json, downloaded 2026-12-24): GET /vacancy →
+# GetVacanciesDetailsListResponseV2 { vacancies: GetVacancyResponseV2[] }.
 #
-# [[sources]]
-# id = "faa-apprenticeships"
-# type = "json"
-# url = "https://api.apprenticeships.education.gov.uk/vacancies?Sort=AgeDesc&FilterBySubscription=false&NationWideOnly=true"
-# kind = "apprenticeship"
-# item_path = "vacancies"          # verify against a captured body
+# Headers (both REQUIRED by the API):
+#   X-Version: 2                    (404 without)
+#   Ocp-Apim-Subscription-Key       (401 without)
+# Rate limit: 150 req / 5 min (429 beyond) — opphub does 1/scrape.
 #
-# [sources.headers]
-# X-Version = "2"
-# Ocp-Apim-Subscription-Key = "${FAA_API_KEY}"
-#
-# [sources.fields]
-# title = "title"
-# url = "vacancyUrl"               # verify against a captured body
-# org = "employerName"
-# location = "location"
-# closes_on = "closingDate"        # formats covered by the date corpus
+# Verify against a live capture before trusting (fixture → replay):
+#   FAA_API_KEY=... scripts/capture-fixture.sh faa \
+#     "https://api.apprenticeships.education.gov.uk/vacancies/vacancy?FilterBySubscription=false&Sort=AgeDesc" \
+#     --header "X-Version: 2" \
+#     --header "Ocp-Apim-Subscription-Key: ${FAA_API_KEY}"
+
+[[sources]]
+id = "faa-apprenticeships"
+type = "json"
+url = "https://api.apprenticeships.education.gov.uk/vacancies/vacancy?FilterBySubscription=false&Sort=AgeDesc&PageSize=50"
+kind = "apprenticeship"
+item_path = "vacancies"
+
+[sources.headers]
+X-Version = "2"
+Ocp-Apim-Subscription-Key = "${FAA_API_KEY}"
+
+[sources.fields]
+title = "title"
+url = "vacancyUrl"
+org = "employerName"
+# addresses is an array of GetVacancyAddressItem objects — JsonSource
+# dot-paths handle numeric indices, so addresses.0.town works when
+# present; national vacancies have none (location stays absent).
+location = "addresses.0.addressLine3"
+description = "description"          # short advert text (280-char cap)
+opens_on = "postedDate"              # ISO datetime — parse_date_text handles the T<time>
+closes_on = "closingDate"
+starts_on = "startDate"
+tags = "skills"                      # array of strings
+# Unmapped by design (surface as drift notes): wage (object — see
+# roadmap #95 for fixed-point salary ranges), course (object),
+# apprenticeshipLevel, qualifications, fullDescription,
+# employerDescription, numberOfPositions, distance.
