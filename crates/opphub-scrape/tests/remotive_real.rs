@@ -101,10 +101,11 @@ fn config_toml_matches_the_fixture_contract() {
         sources: Vec<SourceConfig>,
     }
     let file: SourcesFile = toml::from_str(text).expect("sources.toml parses");
-    assert_eq!(file.sources.len(), 3); // remotive + faa + arbeitnow
+    assert_eq!(file.sources.len(), 4); // remotive + faa + arbeitnow + p2
     assert_eq!(file.sources[0].id(), "remotive");
     assert_eq!(file.sources[1].id(), "faa-apprenticeships");
     assert_eq!(file.sources[2].id(), "arbeitnow");
+    assert_eq!(file.sources[3].id(), "arbeitnow-p2");
     // FAA headers: env expansion refs survive parsing as literals
     assert_eq!(
         file.sources[1].headers().get("Ocp-Apim-Subscription-Key"),
