@@ -32,3 +32,24 @@ opens_on = "publication_date"    # ISO timestamps: parse_date_text
 # path covers it. Unmapped remotive fields (id, category, job_type,
 # salary, logos) show up as drift notes on every scrape BY DESIGN:
 # the notes are the configurability gap made visible.
+
+# Arbeitnow public job-board API (no key): 300 postings, DE-heavy with
+# remote flags — the ranker's keyword/location components filter it
+# naturally. Remote German-market roles DO appear.
+[[sources]]
+id = "arbeitnow"
+type = "json"
+url = "https://www.arbeitnow.com/api/job-board-api"
+kind = "job"
+item_path = "data"
+
+[sources.headers]
+Accept = "application/json"
+
+[sources.fields]
+title = "title"
+url = "url"
+org = "company_name"
+location = "location"
+description = "description"
+tags = "tags"

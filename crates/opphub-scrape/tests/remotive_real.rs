@@ -101,8 +101,9 @@ fn config_toml_matches_the_fixture_contract() {
         sources: Vec<SourceConfig>,
     }
     let file: SourcesFile = toml::from_str(text).expect("sources.toml parses");
-    assert_eq!(file.sources.len(), 1);
+    assert_eq!(file.sources.len(), 2); // remotive + arbeitnow
     assert_eq!(file.sources[0].id(), "remotive");
+    assert_eq!(file.sources[1].id(), "arbeitnow");
     assert_eq!(
         file.sources[0].url(),
         "https://remotive.com/api/remote-jobs?limit=20"

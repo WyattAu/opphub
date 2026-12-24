@@ -147,6 +147,37 @@ fn contains_ci(haystack: &str, needle: &str) -> bool {
     haystack.to_lowercase().contains(&needle.to_lowercase())
 }
 
+/// Word-boundary keyword hit: `needle` appears in `haystack` not as a
+/// substring of a larger word. Real-multilingual-data fix: "rust" is a
+/// substring of French "industrie" — substring matching false-
+/// positives on every French posting (caught by the remotive+arbeitnow
+/// live run, 2026-12-24).
+fn keyword_hit(haystack: &str, needle: &str) -> bool {
+    let hay = haystack.to_lowercase();
+    let needle = needle.to_lowercase();
+    if needle.is_empty() {
+        return false;
+    }
+    let mut search_from = 0usize;
+    while let Some(pos) = hay[search_from..].find(&needle) {
+        let start = search_from + pos;
+        let end = start + needle.len();
+        let before_ok = hay[..start]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
+        let after_ok = hay[end..]
+            .chars()
+            .next()
+            .is_none_or(|c| !c.is_alphanumeric());
+        if before_ok && after_ok {
+            return true;
+        }
+        search_from = end;
+    }
+    false
+}
+
 /// Deadline urgency: 1.0 when closing today, decaying to 0.0 at
 /// `urgency_window_days` out, expired and missing deadlines get fixed
 /// scores (REQ-OPP-005).
@@ -197,12 +228,12 @@ pub fn keyword_score(opp: &Opportunity, profile: &Profile) -> (f64, String) {
         if skill.is_empty() {
             continue;
         }
-        let hit = contains_ci(&opp.title, skill)
-            || opp.tags.iter().any(|tag| contains_ci(tag, skill))
+        let hit = keyword_hit(&opp.title, skill)
+            || opp.tags.iter().any(|tag| keyword_hit(tag, skill))
             || opp
                 .description
                 .as_deref()
-                .is_some_and(|d| contains_ci(d, skill));
+                .is_some_and(|d| keyword_hit(d, skill));
         if hit {
             matched.push(skill.clone());
         }
@@ -416,6 +447,25 @@ mod tests {
         o.location = None;
         let (raw, _) = location_score(&o, &p);
         assert!((raw - 0.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn keyword_matching_is_word_boundary_safe() {
+        // Real-data regression: "rust" ⊂ French "industrie" must NOT
+        // match (substring false-positives ranked non-Rust jobs #3 in
+        // the live arbeitnow run, 2026-12-24).
+        let mut o = opp(
+            Kind::Job,
+            "Expert Support Technique et Comptable",
+            "https://x/fr",
+        );
+        o.description = Some("L'industrie manufacturière utilise nos outils.".to_string());
+        let (raw, _) = keyword_score(&o, &skills_profile());
+        assert_eq!(raw, 0.0, "industrie must not match rust");
+        // Word-boundary hits still work.
+        o.title = "Industrie 4.0 rust developer".to_string();
+        let (raw, _) = keyword_score(&o, &skills_profile());
+        assert!((raw - 0.5).abs() < 1e-9, "word-boundary rust matches");
     }
 
     #[test]
