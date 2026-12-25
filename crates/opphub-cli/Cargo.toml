@@ -24,6 +24,7 @@ fetch-kit.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
+text-kit.workspace = true
 tokio.workspace = true
 toml.workspace = true
 tracing-subscriber.workspace = true

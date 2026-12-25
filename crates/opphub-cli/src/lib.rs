@@ -14,6 +14,7 @@ use opphub_core::model::{Kind, Opportunity, OpportunityId, Profile};
 use opphub_core::store::Store;
 use opphub_scrape::{scrape_all, Fetcher, SourceConfig};
 use opphub_timetable as tt;
+use text_kit::escape_html;
 
 /// Argument surface: global `--state-dir` plus a subcommand.
 #[derive(Debug, Parser)]
@@ -456,15 +457,79 @@ fn publish_cmd(dir: &Path, site_dir: &Path, day: CivilDate) -> Result<String, Cl
     write("opphub.ics", &calendar)?;
     let feed = tt::rss::feed(&opps, "opphub — latest opportunities", "", 50);
     write("feed.xml", &feed)?;
+    write("index.html", &index_html(&opps, day))?;
     written.push("opphub.jsonl".to_string());
     written.push("opphub.ics".to_string());
     written.push("feed.xml".to_string());
+    written.push("index.html".to_string());
     Ok(format!(
         "published {} artifacts to {} ({} records)",
         written.len(),
         site_dir.display(),
         opps.len()
     ))
+}
+
+/// Static index page for the site dir: newest 50 postings across all
+/// kinds, grouped visually by family, plus links to the machine
+/// artifacts (JSON/ICS/JSONL). No JS, no external assets.
+#[must_use]
+fn index_html(opps: &[Opportunity], day: CivilDate) -> String {
+    use std::fmt::Write as _;
+    let mut sorted: Vec<&Opportunity> = opps.iter().collect();
+    sorted.sort_by(|a, b| {
+        b.seen_on
+            .cmp(&a.seen_on)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+    let mut out = String::new();
+    let _ = write!(
+        out,
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n"
+    );
+    let _ = writeln!(
+        out,
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+    );
+    let _ = writeln!(out, "<title>opphub — latest opportunities</title></head>\n");
+    let _ = writeln!(
+        out,
+        "<body style=\"font-family: system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem\">"
+    );
+    let _ = writeln!(
+        out,
+        "<h1>Latest opportunities</h1>\n<p>{} records · updated {:04}-{:02}-{:02}</p>\n<hr>\n",
+        sorted.len(),
+        day.year(),
+        day.month(),
+        day.day(),
+    );
+    for kind in Kind::ALL {
+        let fam: Vec<&&Opportunity> = sorted.iter().filter(|o| o.kind == kind).collect();
+        if fam.is_empty() {
+            continue;
+        }
+        let _ = writeln!(out, "<h2>{}</h2>", kind.as_str());
+        for o in fam.iter().take(50) {
+            let closes = o
+                .closes_on
+                .map(|d| format!(" · closes {d}"))
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "<p>📄 <a href=\"{}\">{}</a>{}{}</p>\n",
+                o.url,
+                escape_html(&o.title),
+                o.org
+                    .as_deref()
+                    .map(|org| format!(" — {}", escape_html(org)))
+                    .unwrap_or_default(),
+                closes,
+            );
+        }
+    }
+    let _ = writeln!(out, "</body></html>\n");
+    out
 }
 
 /// `export-rss`: RSS 2.0 feed of postings, newest-seen first (#87).

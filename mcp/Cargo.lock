@@ -1019,6 +1019,7 @@ dependencies = [
  "opphub-timetable",
  "serde",
  "serde_json",
+ "text-kit",
  "thiserror",
  "tokio",
  "toml",
