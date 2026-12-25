@@ -1,0 +1,53 @@
+# Daily site publication: scrape the live sources (incl. FAA with the
+# key from Actions secrets), publish the kind-partitioned artifacts,
+# and deploy them to GitHub Pages. The sites fetch these URLs — no
+# server of ours is involved (public data, public CDN, free tier).
+name: site
+
+on:
+  schedule:
+    - cron: "17 04 * * *" # daily, before the site traffic peak
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "sources.toml"
+      - "crates/**"
+      - ".github/workflows/site.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d  # stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - name: build opphub CLI
+        run: cargo build --release --locked -p opphub-cli
+      - name: scrape live sources
+        env:
+          FAA_API_KEY: ${{ secrets.FAA_API_KEY }}
+          OPPHUB_STATE_DIR: ${{ runner.temp }}/state
+        run: |
+          target/release/opphub scrape --config sources.toml --state-dir "$OPPHUB_STATE_DIR"
+      - name: publish site artifacts
+        env:
+          OPPHUB_STATE_DIR: ${{ runner.temp }}/state
+        run: |
+          target/release/opphub publish --site-dir site --state-dir "$OPPHUB_STATE_DIR"
+          ls -la site/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
