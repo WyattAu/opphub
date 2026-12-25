@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   quality:
-    uses: WyattAu/engineering-standards/.github/workflows/rust-kit.yml@kit-v1
+    uses: WyattAu/engineering-standards/.github/workflows/rust-kit.yml@d4917eaa5a21c30ae12afc67184ec5c80d87381f # kit-v1 (frozen)
     with:
       tier: b
       all-features: true
