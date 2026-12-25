@@ -427,11 +427,11 @@ fn publish_cmd(dir: &Path, site_dir: &Path, day: CivilDate) -> Result<String, Cl
 
     let mut jsonl = String::new();
     let mut written = Vec::new();
+    // Stable endpoints: every family's file is written EVERY publish —
+    // empty kinds emit {"count": 0, "opportunities": []} so the sites'
+    // fetch URLs never 404 between rotations (contract, not convenience).
     for kind in Kind::ALL {
         let fam: Vec<&Opportunity> = opps.iter().filter(|o| o.kind == kind).collect();
-        if fam.is_empty() {
-            continue;
-        }
         let file = format!("{}.json", kind.as_str());
         let doc = serde_json::json!({
             "updated": stamp_today(day),
@@ -798,12 +798,21 @@ mod tests {
         for f in [
             "job.json",
             "internship.json",
+            "apprenticeship.json",
+            "spring_week.json",
+            "degree.json",
+            "degree_apprenticeship.json",
+            "hackathon.json",
             "opphub.jsonl",
             "opphub.ics",
             "feed.xml",
+            "index.html",
         ] {
             assert!(site.join(f).exists(), "missing {f}");
         }
+        // empty families emit stable empty endpoints
+        let hackathon = std::fs::read_to_string(site.join("hackathon.json")).unwrap();
+        assert!(hackathon.contains("\"count\": 0"), "empty endpoints stable");
         let internships = std::fs::read_to_string(site.join("internship.json")).unwrap();
         assert!(
             internships.contains("Rust Intern"),
