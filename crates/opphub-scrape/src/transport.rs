@@ -130,6 +130,12 @@ impl MockFetcher {
         let guard = self.last_headers.lock().ok()?;
         guard.get(url).cloned()
     }
+
+    /// Debug helper: cached body length for `url` (tests only).
+    #[must_use]
+    pub fn peek_body_len(&self, url: &str) -> usize {
+        self.pages.get(url).map(String::len).unwrap_or_default()
+    }
 }
 
 #[async_trait]

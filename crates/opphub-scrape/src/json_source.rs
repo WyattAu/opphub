@@ -5,6 +5,10 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::source::ParseReport;
+
+fn default_page_param() -> String {
+    "page".to_string()
+}
 use crate::transport::ScrapeError;
 use opphub_core::date::{parse_date_text, Ymd};
 use opphub_core::model::{Kind, Opportunity, OpportunityId};
@@ -54,6 +58,13 @@ pub struct JsonSource {
     /// Dot-path to the items array; absent means the root *is* the
     /// array.
     pub item_path: Option<String>,
+    /// Paginated APIs: fetch this many pages, appending `page_param=N`
+    /// per fetch (N = 1..=pages). Absent = single fetch.
+    #[serde(default)]
+    pub pages: Option<u32>,
+    /// The page-number query parameter name (`page`, `PageNumber`, …).
+    #[serde(default = "default_page_param")]
+    pub page_param: String,
     /// Field mappings inside one item.
     pub fields: JsonFieldPaths,
 }
@@ -291,6 +302,7 @@ impl JsonSource {
             skipped,
             quarantined,
             notes,
+            error: None,
         })
     }
 }
@@ -329,6 +341,8 @@ mod tests {
             kind: Kind::Internship,
             headers: BTreeMap::new(),
             item_path: item_path.map(String::from),
+            pages: None,
+            page_param: "page".to_string(),
             fields: JsonFieldPaths {
                 title: "title".to_string(),
                 url: "applyUrl".to_string(),

@@ -22,6 +22,8 @@ pub struct ParseReport {
     pub quarantined: usize,
     /// Exception notes (drift alarms); empty on a healthy body.
     pub notes: Vec<String>,
+    /// Why the fetch/parse failed, if it failed.
+    pub error: Option<String>,
 }
 
 impl ParseReport {
@@ -30,6 +32,35 @@ impl ParseReport {
     pub fn matched(&self) -> usize {
         self.items.len() + self.skipped + self.quarantined
     }
+
+    /// Merge another page's report into this one (pagination: one
+    /// `ParseReport` per source, many pages). Notes are concatenated
+    /// then deduplicated — pages repeat the same unmapped-field
+    /// drift, and 70 identical notes is spam, not signal.
+    pub fn absorb(&mut self, other: ParseReport) {
+        self.items.extend(other.items);
+        self.skipped += other.skipped;
+        self.quarantined += other.quarantined;
+        for note in other.notes {
+            if !self.notes.contains(&note) {
+                self.notes.push(note);
+            }
+        }
+    }
+}
+
+/// Build the per-page URLs for a paginated source: the base URL gets
+/// `&{param}=N` (or `?{param}=N` for a URL without a query) for each
+/// page 1..=pages. Unpaginated sources return exactly one URL.
+#[must_use]
+pub fn page_urls(url: &str, pages: Option<u32>, param: &str) -> Vec<String> {
+    let n = pages.unwrap_or(1).max(1);
+    let mut out = Vec::with_capacity(usize::try_from(n).unwrap_or(1));
+    for i in 1..=n {
+        let sep = if url.contains('?') { "&" } else { "?" };
+        out.push(format!("{url}{sep}{param}={i}"));
+    }
+    out
 }
 
 /// One configured source; the TOML `type` tag picks the adapter
@@ -50,6 +81,16 @@ impl SourceConfig {
         match self {
             SourceConfig::Json(s) => &s.id,
             SourceConfig::Html(s) => &s.id,
+        }
+    }
+
+    /// The URLs to fetch: one per configured page (pagination), in
+    /// order. Single-fetch sources return exactly one URL.
+    #[must_use]
+    pub fn scrape_urls(&self) -> Vec<String> {
+        match self {
+            SourceConfig::Json(s) => page_urls(&s.url, s.pages, &s.page_param),
+            SourceConfig::Html(s) => page_urls(&s.url, s.pages, &s.page_param),
         }
     }
 
@@ -111,6 +152,9 @@ pub struct SourceOutcome {
 }
 
 /// Fetch and parse every configured source, isolating failures.
+/// Paginated sources fetch each configured page sequentially; the
+/// first failing page aborts the remaining pages of that one source
+/// without touching the others (REQ-OPP-008).
 /// `today` stamps `seen_on`; `new_id` supplies ingest identifiers.
 pub async fn scrape_all(
     configs: &[SourceConfig],
@@ -138,35 +182,35 @@ pub async fn scrape_all(
                 continue;
             }
         };
-        let outcome = match fetcher.fetch_text(config.url(), &expanded).await {
-            Err(e) => SourceOutcome {
-                source_id,
-                items: Vec::new(),
-                skipped: 0,
-                quarantined: 0,
-                notes: Vec::new(),
-                error: Some(e.to_string()),
-            },
-            Ok(body) => match config.parse_body(&body, today, new_id) {
-                Ok(report) => SourceOutcome {
-                    source_id,
-                    items: report.items,
-                    skipped: report.skipped,
-                    quarantined: report.quarantined,
-                    notes: report.notes,
-                    error: None,
-                },
-                Err(e) => SourceOutcome {
-                    source_id,
-                    items: Vec::new(),
-                    skipped: 0,
-                    quarantined: 0,
-                    notes: Vec::new(),
+        let mut page_report = ParseReport::default();
+        for url in config.scrape_urls() {
+            let page = match fetcher.fetch_text(&url, &expanded).await {
+                Err(e) => ParseReport {
                     error: Some(e.to_string()),
+                    ..ParseReport::default()
                 },
-            },
-        };
-        outcomes.push(outcome);
+                Ok(body) => match config.parse_body(&body, today, new_id) {
+                    Ok(page) => page,
+                    Err(e) => ParseReport {
+                        error: Some(e.to_string()),
+                        ..ParseReport::default()
+                    },
+                },
+            };
+            let page_failed = page.error.is_some();
+            page_report.absorb(page);
+            if page_failed {
+                break; // a failing page aborts the remaining pages of THIS source
+            }
+        }
+        outcomes.push(SourceOutcome {
+            source_id,
+            items: std::mem::take(&mut page_report.items),
+            skipped: std::mem::take(&mut page_report.skipped),
+            quarantined: std::mem::take(&mut page_report.quarantined),
+            notes: std::mem::take(&mut page_report.notes),
+            error: page_report.error.take(),
+        });
     }
     outcomes
 }
@@ -211,6 +255,7 @@ pub fn expand_headers(
 mod tests {
     #![allow(
         clippy::unwrap_used,
+        clippy::expect_used,
         clippy::panic,
         clippy::default_trait_access,
         clippy::field_reassign_with_default,
@@ -229,6 +274,8 @@ mod tests {
             kind: Kind::Job,
             headers: BTreeMap::new(),
             item_path: None,
+            pages: None,
+            page_param: "page".to_string(),
             fields: JsonFieldPaths {
                 title: "title".to_string(),
                 url: "url".to_string(),
@@ -236,10 +283,10 @@ mod tests {
                 location: None,
                 description: None,
                 tags: None,
+                kind: None,
                 opens_on: None,
                 closes_on: None,
                 starts_on: None,
-                kind: None,
             },
         })
     }

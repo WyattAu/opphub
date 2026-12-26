@@ -47,10 +47,23 @@ pub struct HtmlSource {
     /// never stored in state.
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    /// Paginated listings: fetch this many `?page=N` pages, appending
+    /// items. Absent = single page.
+    #[serde(default)]
+    pub pages: Option<u32>,
+    /// The page-number query parameter name (default `page`).
+    #[serde(default = "default_page_param")]
+    pub page_param: String,
+
     /// Selector matching each listing item.
     pub item_selector: String,
     /// Field selectors inside one item.
     pub fields: HtmlFieldSelectors,
+}
+
+/// The default page parameter (`page`).
+fn default_page_param() -> String {
+    "page".to_string()
 }
 
 /// Whitespace-collapsed text of an element (`scraper` yields text
@@ -179,6 +192,7 @@ impl HtmlSource {
             skipped,
             quarantined,
             notes,
+            error: None,
         })
     }
 }
@@ -207,6 +221,8 @@ mod tests {
             id: "uni-hacks".to_string(),
             url: "https://uni.example/hacks".to_string(),
             kind: Kind::Hackathon,
+            pages: None,
+            page_param: "page".to_string(),
             headers: BTreeMap::new(),
             item_selector: "article.event".to_string(),
             fields: HtmlFieldSelectors {

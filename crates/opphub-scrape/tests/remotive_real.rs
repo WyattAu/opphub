@@ -26,6 +26,8 @@ fn source() -> SourceConfig {
         kind: Kind::Job,
         headers: Default::default(),
         item_path: Some("jobs".to_string()),
+        pages: None,
+        page_param: "page".to_string(),
         fields: JsonFieldPaths {
             title: "title".to_string(),
             url: "url".to_string(),
